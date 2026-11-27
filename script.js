@@ -1,0 +1,207 @@
+// Paste your deployed Google Apps Script Web App URL below.
+const API_URL = 'https://script.google.com/macros/s/AKfycbw7yD9waI57gUHsQdto-f-sttur9H7U4StMiYRZFQnphl8n4O5l1CsfyV_l5Tl586PO/exec';
+const $ = id => document.getElementById(id);
+const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+let detectedQuantity = null, recognition = null, appRate = 60, availableYears = [];
+function localISO(d=new Date()){const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)}
+function showStatus(message,error=false){$('saveStatus').textContent=message;$('saveStatus').classList.toggle('error',error)}
+function api(params){return new Promise((resolve,reject)=>{if(!API_URL.startsWith('https://script.google.com/'))return reject(new Error('Add your Apps Script Web App URL in script.js first.'));const cb='milkCb'+Date.now()+Math.floor(Math.random()*10000);const script=document.createElement('script');const timer=setTimeout(()=>{cleanup();reject(new Error('Server timed out. Please try again.'));},20000);function cleanup(){clearTimeout(timer);delete window[cb];script.remove()}window[cb]=data=>{cleanup();if(data&&data.ok)resolve(data);else reject(new Error(data?.error||'Request failed.'))};script.onerror=()=>{cleanup();reject(new Error('Could not connect to Google Sheets.'))};script.src=API_URL+'?'+new URLSearchParams({...params,callback:cb}).toString();document.body.appendChild(script)})}
+function parseQuantity(text){const s=text.toLowerCase().replace(/,/g,'.').replace(/litres?|liters?|லிட்டர்|லிட்டர்கள்/g,' ').trim();const digit=s.match(/\d+(?:\.\d+)?/);if(digit){let n=Number(digit[0]);if(/ஒன்றரை|ஒன்றரை/.test(s))n=1.5;return n>0&&n<=100?n:null}const words={'half':.5,'ஹாஃப்':.5,'அரை':.5,'one':1,'ஒன்று':1,'ஒரு':1,'ஒன்றரை':1.5,'two':2,'இரண்டு':2,'மூன்று':3,'three':3,'நான்கு':4,'four':4};if(/one and a half|one point five|ஒன்றரை/.test(s))return 1.5;if(/one and a quarter/.test(s))return 1.25;if(/half/.test(s)&&/one/.test(s))return 1.5;for(const [w,n] of Object.entries(words))if(s.includes(w))return n;return null}
+let commonDrafts=[];
+function splitVoiceSegments(text){
+  return text.split(/[.;\n]+/).map(x=>x.trim()).filter(Boolean);
+}
+function amountFrom(text){
+  const m=text.match(/(?:₹|rs\.?|rupees?|ரூபாய்)\s*(\d+(?:[,.]\d{1,2})?)|(\d+(?:[,.]\d{1,2})?)\s*(?:rupees?|rs\.?|ரூபாய்)/i);
+  if(m)return Number((m[1]||m[2]).replace(',','.'));
+  const n=text.match(/\d+(?:[,.]\d{1,2})?/g);return n?Number(n[n.length-1].replace(',','.')):null;
+}
+function parseCommonSpeech(text){
+  const parts=splitVoiceSegments(text);const drafts=[];let pendingDate=localISO(),pendingMilk=false;
+  for(const part of parts){
+    const l=part.toLowerCase();
+    if(/\btoday\b|இன்று/.test(l))pendingDate=localISO();
+    if(/milk|மில்க்|பால்/.test(l))pendingMilk=true;
+    if(pendingMilk){
+      const qty=parseQuantity(part);
+      if(qty){drafts.push({type:'milk',date:pendingDate,quantity:qty,label:'Milk',detail:qty+' litres',amount:null});pendingMilk=false;continue;}
+      if(/milk|மில்க்|பால்/.test(l))continue;
+    }
+    const amt=amountFrom(part);if(!(amt>0))continue;
+    if(/vegetable|காய்கறி|தக்காளி|வெங்காயம்|உருளைக்கிழங்கு/.test(l)){
+      drafts.push({type:'grocery',date:pendingDate,category:'Vegetables',item:part.replace(/\d+(?:[,.]\d+)?\s*(?:rupees?|rs\.?|ரூபாய்)?/ig,'').replace(/vegetables?|காய்கறி/ig,'').trim()||'Vegetables',amount:amt,label:'Vegetables'});continue;
+    }
+    if(/fruit|பழம்|வாழைப்பழம்/.test(l)){
+      drafts.push({type:'grocery',date:pendingDate,category:'Fruits',item:'Fruits',amount:amt,label:'Fruits'});continue;
+    }
+    if(/grocery|groceries|கிராசரி|மளிகை/.test(l)){
+      drafts.push({type:'grocery',date:pendingDate,category:'Groceries',item:'Groceries',amount:amt,label:'Groceries'});continue;
+    }
+    if(/household|வீட்டு/.test(l)){
+      drafts.push({type:'grocery',date:pendingDate,category:'Household',item:'Household',amount:amt,label:'Household'});continue;
+    }
+    // A named place or general travel phrase becomes a custom Travel expense.
+    if(/travel|trip|ooty|ஊட்டி|பயணம்/.test(l)){
+      let place=part.replace(/travel|trip|ooty|ஊட்டி|பயணம்/ig,'').replace(/\d+(?:[,.]\d+)?\s*(?:rupees?|rs\.?|ரூபாய்)?/ig,'').replace(/[,:-]/g,' ').trim();
+      if(/ooty/i.test(part)||/ஊட்டி/.test(part))place='Ooty';
+      drafts.push({type:'other',date:pendingDate,head:'Travel',subhead:place?(/trip/i.test(part)?place:place+' Trip'):'Travel',description:'',amount:amt,label:'Travel'+(place?' · '+place:'')});continue;
+    }
+  }
+  commonDrafts=drafts;
+  renderCommonDrafts();
+  $('parseMessage').textContent=drafts.length?`${drafts.length} expense item(s) detected. Review each item and correct anything before saving.`:'No expenses detected. Try: “Milk. Today one and a half litre. Vegetable 500 rupees. Groceries 800 rupees. Travel Ooty 4000 rupees.”';
+  $('saveBtn').disabled=!drafts.length;$('retryBtn').hidden=!drafts.length;
+}
+function renderCommonDrafts(){
+  const host=$('commonDrafts');
+  host.innerHTML=commonDrafts.map((d,i)=>`<div class="common-draft"><div class="common-draft-top"><strong>${escapeHtml(d.label)}</strong><span>${d.type==='milk'?'MILK':d.type==='grocery'?'GROCERY':'OTHER'}</span></div><div class="common-draft-fields">${d.type==='milk'?`<label>Litres<input data-i="${i}" data-k="quantity" type="number" min="0.01" step="0.01" value="${d.quantity}"></label>`:`<label>${d.type==='grocery'?'Item':'Subhead'}<input data-i="${i}" data-k="${d.type==='grocery'?'item':'subhead'}" value="${escapeHtml(d.type==='grocery'?d.item:d.subhead)}"></label><label>Amount (₹)<input data-i="${i}" data-k="amount" type="number" min="1" step="0.01" value="${d.amount}"></label>`}<label>Date<input data-i="${i}" data-k="date" type="date" value="${d.date}"></label>${d.type==='milk'?`<span class="draft-rate">Rate applied automatically: ₹${appRate.toFixed(2)}/L</span>`:''}</div></div>`).join('');
+  host.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>{const d=commonDrafts[Number(el.dataset.i)];const k=el.dataset.k;d[k]=k==='amount'||k==='quantity'?Number(el.value):el.value;}));
+}
+function initSpeech(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$('micStatus').textContent='VOICE NOT SUPPORTED';$('parseMessage').textContent='Use Chrome on Android for voice recognition.';return}
+ recognition=new SR();recognition.continuous=false;recognition.interimResults=false;
+ recognition.onstart=()=>{$('micBtn').classList.add('recording');$('micStatus').textContent='LISTENING…';$('transcript').textContent='Listening…';showStatus('')};
+ recognition.onerror=e=>{$('micBtn').classList.remove('recording');$('micStatus').textContent='TAP TO SPEAK';showStatus(e.error==='not-allowed'?'Microphone permission denied. Allow microphone access.':'Could not recognise speech. Please try again.',true)};
+ recognition.onend=()=>{$('micBtn').classList.remove('recording');$('micStatus').textContent='TAP TO SPEAK'};
+ recognition.onresult=e=>{const spoken=e.results[0][0].transcript;$('transcript').textContent='“'+spoken+'”';parseCommonSpeech(spoken)};
+}
+$('micBtn').addEventListener('click',()=>{if(!recognition)initSpeech();if(!recognition)return;recognition.lang=$('voiceLanguage').value;try{recognition.start()}catch(e){showStatus('Microphone is already active. Please wait.',true)}});
+$('retryBtn').addEventListener('click',()=>{commonDrafts=[];renderCommonDrafts();$('saveBtn').disabled=true;$('transcript').textContent='Your spoken expenses will appear here…';$('retryBtn').hidden=true;showStatus('')});
+$('saveBtn').addEventListener('click',async()=>{
+ if(!commonDrafts.length)return;$('saveBtn').disabled=true;showStatus('Saving expenses…');let saved=0;
+ try{
+  for(const d of commonDrafts){
+   if(d.type==='milk')await api({action:'save',date:d.date,quantity:String(d.quantity)});
+   else if(d.type==='grocery')await api({action:'saveExpense',date:d.date,category:d.category,item:d.item||d.category,amount:String(d.amount),notes:''});
+   else{
+    let setup=await api({action:'otherSetup'});let h=(setup.heads||[]).find(x=>x.name.toLowerCase()===d.head.toLowerCase());
+    if(!h){await api({action:'addOtherHead',name:d.head});setup=await api({action:'otherSetup'});h=(setup.heads||[]).find(x=>x.name.toLowerCase()===d.head.toLowerCase());}
+    let sub=d.subhead||'';if(sub&&!((h?.subheads||[]).some(x=>x.toLowerCase()===sub.toLowerCase())))await api({action:'addOtherSubhead',head:d.head,name:sub});
+    await api({action:'saveOtherExpense',date:d.date,head:d.head,subhead:sub,description:d.description||'',amount:String(d.amount)});
+   }
+   saved++;
+  }
+  showStatus(`Successfully saved ${saved} expense item(s).`);commonDrafts=[];renderCommonDrafts();$('transcript').textContent='Saved successfully.';$('parseMessage').textContent='Your expenses have been added to their respective records.';loadMonth();loadGrocery();loadOtherExpenses();
+ }catch(e){showStatus(`Saved ${saved} item(s). ${e.message}`,true)}finally{$('saveBtn').disabled=!commonDrafts.length}
+});
+function setupFilters(init){$('monthSelect').innerHTML=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');availableYears=init.years||[];if(!availableYears.includes(String(init.currentYear)))availableYears.unshift(String(init.currentYear));$('yearSelect').innerHTML=availableYears.map(y=>`<option value="${y}">${y}</option>`).join('');$('monthSelect').value=String(init.currentMonth);$('yearSelect').value=String(init.currentYear);$('groceryMonth').innerHTML=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');$('groceryYear').innerHTML=availableYears.map(y=>`<option value="${y}">${y}</option>`).join('');$('groceryMonth').value=String(init.currentMonth);$('groceryYear').value=String(init.currentYear);$('otherMonth').innerHTML=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');$('otherYear').innerHTML=availableYears.map(y=>`<option value="${y}">${y}</option>`).join('');$('otherMonth').value=String(init.currentMonth);$('otherYear').value=String(init.currentYear)}
+async function loadMonth(){const month=Number($('monthSelect').value),year=Number($('yearSelect').value);$('recordsBody').innerHTML='<tr><td colspan="3" class="empty">Loading…</td></tr>';try{const d=await api({action:'month',month:String(month),year:String(year)});$('totalLitres').innerHTML=d.totalLitres.toFixed(2)+' <small>L</small>';$('totalExpense').textContent='₹'+d.totalExpense.toFixed(2);$('entryCount').textContent=d.entries.length+' DAYS';$('dailyAverage').textContent=(d.entries.length?d.totalLitres/d.entries.length:0).toFixed(2)+' L';$('recordsBody').innerHTML=d.entries.length?d.entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td>${x.quantity.toFixed(2)} L</td><td>₹${x.amount.toFixed(2)}</td></tr>`).join(''):'<tr><td colspan="3" class="empty">No entries for this month.</td></tr>'}catch(e){$('recordsBody').innerHTML=`<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`}}
+function formatDate(s){const [y,m,d]=s.split('-');return `${d}-${m}-${y}`}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));['voice','data','grocery','other'].forEach(t=>$(t+'Panel').hidden=b.dataset.tab!==t);if(b.dataset.tab==='data')loadMonth();if(b.dataset.tab==='grocery')loadGrocery();if(b.dataset.tab==='other'){loadOtherHeads();loadOtherExpenses()}}));$('monthSelect').addEventListener('change',loadMonth);$('yearSelect').addEventListener('change',loadMonth);$('refreshBtn').addEventListener('click',loadMonth);
+$('groceryMonth').addEventListener('change',loadGrocery);$('groceryYear').addEventListener('change',loadGrocery);$('refreshGroceryBtn').addEventListener('click',loadGrocery);
+function setExpenseStatus(message,error=false){$('expenseStatus').textContent=message;$('expenseStatus').classList.toggle('error',error)}
+async function loadGrocery(){const month=Number($('groceryMonth').value),year=Number($('groceryYear').value);$('groceryRecords').innerHTML='<tr><td colspan="3" class="empty">Loading…</td></tr>';try{const d=await api({action:'expenses',month:String(month),year:String(year)});$('groceryTotal').textContent='₹'+d.totalExpense.toFixed(2);$('groceryCount').textContent=String(d.entryCount||0);$('groceryRecords').innerHTML=d.entries.length?d.entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td><strong>${escapeHtml(x.category)}</strong><br><small>${escapeHtml(x.item)}${x.notes?' · '+escapeHtml(x.notes):''}</small></td><td>₹${x.amount.toFixed(2)}</td></tr>`).join(''):'<tr><td colspan="3" class="empty">No grocery expenses for this month.</td></tr>'}catch(e){$('groceryRecords').innerHTML=`<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`}}
+$('saveExpenseBtn').addEventListener('click',async()=>{const date=$('expenseDate').value,category=$('expenseCategory').value,item=$('expenseItem').value.trim(),amount=Number($('expenseAmount').value),notes=$('expenseNotes').value.trim();if(!date||!item||!(amount>0)){setExpenseStatus('Enter the date, item and a valid amount.',true);return}$('saveExpenseBtn').disabled=true;setExpenseStatus('Saving expense…');try{const r=await api({action:'saveExpense',date,category,item,amount:String(amount),notes});setExpenseStatus(`${r.message} ${r.item} · ₹${r.amount.toFixed(2)}`);$('expenseItem').value='';$('expenseAmount').value='';$('expenseNotes').value='';$('groceryMonth').value=String(Number(date.slice(5,7)));$('groceryYear').value=date.slice(0,4);if(!$('groceryYear').querySelector(`option[value="${date.slice(0,4)}"]`)){$('groceryYear').insertAdjacentHTML('beforeend',`<option value="${date.slice(0,4)}">${date.slice(0,4)}</option>`)}loadGrocery()}catch(e){setExpenseStatus(e.message,true)}finally{$('saveExpenseBtn').disabled=false}});
+
+$('editRateBtn').addEventListener('click',()=>{$('newRate').value=appRate;$('effectiveDate').value=localISO();$('rateModal').hidden=false});$('closeModal').addEventListener('click',()=>$('rateModal').hidden=true);$('saveRateBtn').addEventListener('click',async()=>{const rate=Number($('newRate').value),effectiveDate=$('effectiveDate').value;if(!(rate>0)||!effectiveDate){$('rateStatus').textContent='Enter a valid rate and effective date.';return}try{const r=await api({action:'rate',rate:String(rate),effectiveDate});appRate=r.rate;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';$('rateStatus').textContent='Rate updated successfully.';setTimeout(()=>$('rateModal').hidden=true,900)}catch(e){$('rateStatus').textContent=e.message}});
+$('todayDate').textContent=new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});$('effectiveDate').value=localISO();$('expenseDate').value=localISO();
+(async function boot(){initSpeech();try{const d=await api({action:'init'});appRate=d.rate;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';setupFilters(d)}catch(e){$('rateDisplay').textContent='Not connected';showStatus(e.message,true);setupFilters({years:[String(new Date().getFullYear())],currentYear:new Date().getFullYear(),currentMonth:new Date().getMonth()+1})}})();
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {})); }
+
+
+// CUSTOM OTHER EXPENSES: user-created heads and subheads, with voice-first capture.
+let otherRecognition=null, otherHeads=[];
+function otherStatus(msg,error=false){$('otherStatus').textContent=msg;$('otherStatus').classList.toggle('error',error)}
+function headStatus(msg,error=false){$('headStatus').textContent=msg;$('headStatus').classList.toggle('error',error)}
+function populateHeadSelects(){
+  const opts=otherHeads.map(h=>`<option value="${escapeHtml(h.name)}">${escapeHtml(h.name)}</option>`).join('');
+  $('otherHead').innerHTML=opts||'<option value="">Add an expense head first</option>';
+  $('otherSubhead').innerHTML='';
+  updateSubheadOptions();
+}
+function updateSubheadOptions(){
+  const h=otherHeads.find(x=>x.name===$('otherHead').value);
+  const subs=(h&&h.subheads)||[];
+  $('otherSubhead').innerHTML=subs.length?subs.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join(''):'<option value="">No subhead yet – add one below</option>';
+}
+async function loadOtherHeads(){
+  try{const d=await api({action:'otherSetup'});otherHeads=d.heads||[];populateHeadSelects()}
+  catch(e){headStatus(e.message,true)}
+}
+$('otherHead').addEventListener('change',updateSubheadOptions);
+$('addHeadBtn').addEventListener('click',async()=>{
+  const name=$('newHeadName').value.trim();if(!name){headStatus('Enter a new expense head.',true);return}
+  try{await api({action:'addOtherHead',name});$('newHeadName').value='';await loadOtherHeads();$('otherHead').value=name;updateSubheadOptions();headStatus('Expense head created: '+name)}
+  catch(e){headStatus(e.message,true)}
+});
+$('addSubheadBtn').addEventListener('click',async()=>{
+  const head=$('otherHead').value,name=$('newSubheadName').value.trim();if(!head||!name){headStatus('Select a head and enter a subhead.',true);return}
+  try{await api({action:'addOtherSubhead',head,name});$('newSubheadName').value='';await loadOtherHeads();$('otherHead').value=head;updateSubheadOptions();$('otherSubhead').value=name;headStatus('Subhead created under '+head)}
+  catch(e){headStatus(e.message,true)}
+});
+function initOtherSpeech(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){$('otherMicStatus').textContent='VOICE NOT SUPPORTED';$('otherParseMessage').textContent='Use Chrome on Android for voice recognition.';return}
+  otherRecognition=new SR();otherRecognition.continuous=false;otherRecognition.interimResults=false;
+  otherRecognition.onstart=()=>{$('otherMicBtn').classList.add('recording');$('otherMicStatus').textContent='LISTENING…';otherStatus('')};
+  otherRecognition.onerror=e=>{$('otherMicBtn').classList.remove('recording');$('otherMicStatus').textContent='TAP TO SPEAK';otherStatus(e.error==='not-allowed'?'Allow microphone permission in your browser.':'Could not recognise speech. Try again.',true)};
+  otherRecognition.onend=()=>{$('otherMicBtn').classList.remove('recording');$('otherMicStatus').textContent='TAP TO SPEAK'};
+  otherRecognition.onresult=e=>{const spoken=e.results[0][0].transcript;$('otherTranscript').textContent='“'+spoken+'”';parseOtherSpeech(spoken)};
+}
+function parseOtherSpeech(spoken){
+  const lower=spoken.toLowerCase();
+  const amountMatch=lower.match(/(?:₹|rs\.?|rupees?|ரூபாய்)\s*(\d+(?:[.,]\d{1,2})?)|(?:(\d+(?:[.,]\d{1,2})?)\s*(?:rupees?|rs\.?|ரூபாய்))/i) || (()=>{const all=[...lower.matchAll(/\d+(?:[.,]\d{1,2})?/g)];return all.length?{0:all[all.length-1][0],1:all[all.length-1][0]}:null})();
+  const spokenAmount=amountMatch?(amountMatch[1]||amountMatch[2]||amountMatch[0]):'';
+  if(amountMatch){$('otherAmount').value=Number(spokenAmount.replace(',','.'))}
+  const normal=s=>String(s||'').toLowerCase().replace(/[^a-z0-9அ-ஹா-ூெ-ைொ-்]/gi,'').trim();
+  let foundHead=null,foundSub=null;
+  for(const h of otherHeads){if(normal(lower).includes(normal(h.name))){foundHead=h;break}}
+  if(foundHead){$('otherHead').value=foundHead.name;updateSubheadOptions();for(const sub of foundHead.subheads||[]){if(normal(lower).includes(normal(sub))){foundSub=sub;break}}}
+  if(foundSub)$('otherSubhead').value=foundSub;
+  let desc=spoken;
+  if(amountMatch)desc=desc.replace(amountMatch[0],' ');
+  if(foundHead)desc=desc.replace(new RegExp(foundHead.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),' ');
+  if(foundSub)desc=desc.replace(new RegExp(foundSub.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),' ');
+  desc=desc.replace(/\b(rupees?|rs\.?|ரூபாய்|under|head|expense|for|இல்|க்கு)\b/gi,' ').replace(/[,:-]/g,' ').replace(/\s+/g,' ').trim();
+  $('otherDescription').value=desc;
+  $('otherParseMessage').textContent=amountMatch?'Amount detected. Check head, subhead and description; correct anything needed before saving.':'Could not detect an amount. Enter it below after checking the transcript.';
+  $('saveOtherBtn').disabled=!(Number($('otherAmount').value)>0);
+}
+$('otherMicBtn').addEventListener('click',()=>{if(!otherRecognition)initOtherSpeech();if(!otherRecognition)return;otherRecognition.lang=$('otherVoiceLanguage').value;try{otherRecognition.start()}catch(e){otherStatus('Microphone is already active. Wait and try again.',true)}});
+$('otherAmount').addEventListener('input',()=>$('saveOtherBtn').disabled=!(Number($('otherAmount').value)>0));
+$('saveOtherBtn').addEventListener('click',async()=>{
+  const date=$('otherDate').value,head=$('otherHead').value,subhead=$('otherSubhead').value,description=$('otherDescription').value.trim(),amount=Number($('otherAmount').value);
+  if(!date||!head||!(amount>0)){otherStatus('Check date, expense head and amount.',true);return}
+  $('saveOtherBtn').disabled=true;otherStatus('Saving expense…');
+  try{const r=await api({action:'saveOtherExpense',date,head,subhead,description,amount:String(amount)});otherStatus('Saved '+r.head+(r.subhead?' · '+r.subhead:'')+' · ₹'+r.amount.toFixed(2));$('otherDescription').value='';$('otherAmount').value='';$('otherTranscript').textContent='Your spoken expense will appear here…';$('otherMonth').value=String(Number(date.slice(5,7)));$('otherYear').value=date.slice(0,4);if(!$('otherYear').querySelector(`option[value="${date.slice(0,4)}"]`))$('otherYear').insertAdjacentHTML('beforeend',`<option value="${date.slice(0,4)}">${date.slice(0,4)}</option>`);loadOtherExpenses()}
+  catch(e){otherStatus(e.message,true)}finally{$('saveOtherBtn').disabled=!(Number($('otherAmount').value)>0)}
+});
+async function loadOtherExpenses(){
+  const month=Number($('otherMonth').value),year=Number($('otherYear').value);if(!month||!year)return;
+  $('otherRecords').innerHTML='<tr><td colspan="3" class="empty">Loading…</td></tr>';
+  try{const d=await api({action:'otherExpenses',month:String(month),year:String(year)});$('otherTotal').textContent='₹'+d.totalExpense.toFixed(2);$('otherCount').textContent=String(d.entryCount||0);$('otherRecords').innerHTML=d.entries.length?d.entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td><strong>${escapeHtml(x.head)}</strong><br><small>${escapeHtml(x.subhead||'')}${x.description?' · '+escapeHtml(x.description):''}</small></td><td>₹${x.amount.toFixed(2)}</td></tr>`).join(''):'<tr><td colspan="3" class="empty">No other expenses for this month.</td></tr>'}
+  catch(e){$('otherRecords').innerHTML=`<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`}
+}
+$('otherMonth').addEventListener('change',loadOtherExpenses);$('otherYear').addEventListener('change',loadOtherExpenses);
+$('otherDate').value=localISO();initOtherSpeech();
+
+// Voice entry for grocery purchases: transcript is parsed, then user verifies fields.
+let groceryRecognition=null;
+function initGrocerySpeech(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$('groceryMicStatus').textContent='VOICE NOT SUPPORTED';return}
+ groceryRecognition=new SR();groceryRecognition.continuous=false;groceryRecognition.interimResults=false;
+ groceryRecognition.onstart=()=>{$('groceryMicBtn').classList.add('recording');$('groceryMicStatus').textContent='LISTENING…'};
+ groceryRecognition.onend=()=>{$('groceryMicBtn').classList.remove('recording');$('groceryMicStatus').textContent='TAP TO SPEAK'};
+ groceryRecognition.onerror=()=>{$('groceryMicStatus').textContent='TAP TO SPEAK';setExpenseStatus('Could not recognise purchase. Try again.',true)};
+ groceryRecognition.onresult=e=>{
+  const t=e.results[0][0].transcript;$('groceryTranscript').textContent='“'+t+'”';
+  const m=t.match(/(?:₹|rs\.?|rupees?|ரூபாய்)\s*(\d+(?:[.,]\d{1,2})?)|(?:(\d+(?:[.,]\d{1,2})?)\s*(?:rupees?|rs\.?|ரூபாய்))/i) || (()=>{const all=[...t.matchAll(/\d+(?:[.,]\d{1,2})?/g)];return all.length?{0:all[all.length-1][0],1:all[all.length-1][0]}:null})();
+  const val=m?(m[1]||m[2]||m[0]):'';
+  if(m)$('expenseAmount').value=Number(val.replace(',','.'));
+  let item=t;if(m)item=item.replace(m[0],' ');
+  item=item.replace(/\b(rupees?|rs\.?|ரூபாய்|today|இன்று)\b/gi,' ').replace(/[,:-]/g,' ').replace(/\s+/g,' ').trim();
+  $('expenseItem').value=item;
+  const l=t.toLowerCase();
+  if(/tomato|onion|potato|vegetable|காய்கறி|தக்காளி|வெங்காயம்/.test(l))$('expenseCategory').value='Vegetables';
+  else if(/apple|banana|fruit|மா|பழம்|வாழைப்பழம்/.test(l))$('expenseCategory').value='Fruits';
+  else if(/soap|clean|household|சோப்பு/.test(l))$('expenseCategory').value='Household';
+  else $('expenseCategory').value='Groceries';
+  setExpenseStatus(m?'Check the item, category and amount, then save.':'Amount not detected. Enter it manually after checking.');
+ };
+}
+$('groceryMicBtn').addEventListener('click',()=>{if(!groceryRecognition)initGrocerySpeech();if(!groceryRecognition)return;groceryRecognition.lang=$('voiceLanguage').value;try{groceryRecognition.start()}catch(e){setExpenseStatus('Microphone is already active. Wait and retry.',true)}});
+initGrocerySpeech();

@@ -17,6 +17,22 @@
         <div class="voice-controls"><label for="voiceLanguage">VOICE LANGUAGE</label><select id="voiceLanguage"><option value="en-IN">English (India)</option><option value="ta-IN">Tamil (தமிழ்)</option></select></div>
         <div class="recognition-card"><div class="card-label">WHAT I HEARD</div><p id="transcript" class="transcript">Example: “Milk. Today one and a half litre. Vegetable 500 rupees. Groceries 800 rupees. Travel Ooty 4000 rupees.”</p><p id="parseMessage" class="parse-message">Speak multiple expenses naturally. Check each detected entry before saving.</p></div>
         <div id="commonDrafts" class="common-drafts"></div>
+        <section class="manual-entry-card" aria-labelledby="manualEntryTitle">
+          <div class="manual-entry-heading"><div><p class="eyebrow">MIC NOT WORKING?</p><h3 id="manualEntryTitle">Manual expense entry</h3></div><span class="manual-entry-tag">NO MIC NEEDED</span></div>
+          <div class="manual-entry-grid">
+            <div class="form-field"><label for="manualType">EXPENSE TYPE</label><select id="manualType"><option value="milk">Milk</option><option value="grocery">Grocery</option><option value="other">Other expense</option></select></div>
+            <div class="form-field"><label for="manualDate">DATE</label><input id="manualDate" type="date"></div>
+            <div class="form-field manual-milk-field"><label for="manualQuantity">QUANTITY (LITRES)</label><input id="manualQuantity" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 1.5"></div>
+            <div class="form-field manual-grocery-field" hidden><label for="manualCategory">CATEGORY</label><select id="manualCategory"><option>Vegetables</option><option>Fruits</option><option>Groceries</option><option>Household</option><option>Other</option></select></div>
+            <div class="form-field manual-grocery-field" hidden><label for="manualItem">ITEM / DESCRIPTION</label><input id="manualItem" maxlength="100" placeholder="e.g. Tomato, rice"></div>
+            <div class="form-field manual-other-field" hidden><label for="manualHead">EXPENSE HEAD</label><input id="manualHead" maxlength="50" placeholder="e.g. Travel"></div>
+            <div class="form-field manual-other-field" hidden><label for="manualSubhead">SUBCATEGORY</label><input id="manualSubhead" maxlength="60" placeholder="e.g. Varkala"></div>
+            <div class="form-field manual-other-field full" hidden><label for="manualDescription">DESCRIPTION / PURPOSE</label><input id="manualDescription" maxlength="160" placeholder="e.g. Beach transport"></div>
+            <div class="form-field manual-amount-field" hidden><label for="manualAmount">AMOUNT (₹)</label><input id="manualAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 500"></div>
+          </div>
+          <button id="manualSaveBtn" class="primary-btn">SAVE MANUAL ENTRY <span>↗</span></button>
+          <div id="manualStatus" class="status-message" role="status"></div>
+        </section>
         <button id="saveBtn" class="primary-btn" disabled>CONFIRM &amp; SAVE ALL <span>↗</span></button><button id="retryBtn" class="text-btn" hidden>Try voice entry again</button>
         <div id="saveStatus" class="status-message" role="status"></div>
         <div class="rate-strip"><span>Current milk rate</span><strong id="rateDisplay">Loading rate…</strong><button id="editRateBtn" class="small-link">CHANGE / HISTORY</button></div>

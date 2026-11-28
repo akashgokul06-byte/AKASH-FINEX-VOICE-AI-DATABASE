@@ -2,11 +2,43 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbw7yD9waI57gUHsQdto-f-sttur9H7U4StMiYRZFQnphl8n4O5l1CsfyV_l5Tl586PO/exec';
 const $ = id => document.getElementById(id);
 const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-let detectedQuantity = null, recognition = null, appRate = 60, availableYears = [];
+let detectedQuantity = null, recognition = null, appRate = 0, availableYears = [];
 function localISO(d=new Date()){const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)}
 function showStatus(message,error=false){$('saveStatus').textContent=message;$('saveStatus').classList.toggle('error',error)}
 function api(params){return new Promise((resolve,reject)=>{if(!API_URL.startsWith('https://script.google.com/'))return reject(new Error('Add your Apps Script Web App URL in script.js first.'));const cb='milkCb'+Date.now()+Math.floor(Math.random()*10000);const script=document.createElement('script');const timer=setTimeout(()=>{cleanup();reject(new Error('Server timed out. Please try again.'));},20000);function cleanup(){clearTimeout(timer);delete window[cb];script.remove()}window[cb]=data=>{cleanup();if(data&&data.ok)resolve(data);else reject(new Error(data?.error||'Request failed.'))};script.onerror=()=>{cleanup();reject(new Error('Could not connect to Google Sheets.'))};script.src=API_URL+'?'+new URLSearchParams({...params,callback:cb}).toString();document.body.appendChild(script)})}
-function parseQuantity(text){const s=text.toLowerCase().replace(/,/g,'.').replace(/litres?|liters?|லிட்டர்|லிட்டர்கள்/g,' ').trim();const digit=s.match(/\d+(?:\.\d+)?/);if(digit){let n=Number(digit[0]);if(/ஒன்றரை|ஒன்றரை/.test(s))n=1.5;return n>0&&n<=100?n:null}const words={'half':.5,'ஹாஃப்':.5,'அரை':.5,'one':1,'ஒன்று':1,'ஒரு':1,'ஒன்றரை':1.5,'two':2,'இரண்டு':2,'மூன்று':3,'three':3,'நான்கு':4,'four':4};if(/one and a half|one point five|ஒன்றரை/.test(s))return 1.5;if(/one and a quarter/.test(s))return 1.25;if(/half/.test(s)&&/one/.test(s))return 1.5;for(const [w,n] of Object.entries(words))if(s.includes(w))return n;return null}
+function parseQuantity(text){
+ const s=String(text).toLowerCase().replace(/,/g,'.').replace(/litres?|liters?|லிட்டர்|லிட்டர்கள்/g,' ').trim();
+ const phrases=[
+  [/\\b(one|1)\\s+and\\s+(?:a\\s+)?half\\b|\\b(one|1)\\s+half\\b|ஒன்றரை/,1.5],
+  [/\\b(one|1)\\s+and\\s+(?:a\\s+)?quarter\\b|\\b(one|1)\\s+quarter\\b|ஒன்றே கால்/,1.25],
+  [/\\b(one|1)\\s+and\\s+(?:three\\s+quarters|three\\s+quarter)\\b|ஒன்றே முக்கால்/,1.75],
+  [/\\bone\\s+point\\s+five\\b|\\b1\\s+point\\s+5\\b/,1.5],
+  [/\\bone\\s+point\\s+two\\s+five\\b|\\b1\\s+point\\s+25\\b/,1.25],
+  [/\\bone\\s+point\\s+seven\\s+five\\b|\\b1\\s+point\\s+75\\b/,1.75],
+  [/\\bhalf\\b|அரை/,0.5]
+ ];
+ for(const [re,n] of phrases)if(re.test(s))return n;
+ const digit=s.match(/(?:^|\\s)(\\d+(?:\\.\\d+)?)(?=\\s|$)/);
+ if(digit){const n=Number(digit[1]);return n>0&&n<=100?n:null;}
+ const words=[[/\\bone\\b|ஒன்று|ஒரு/,1],[/\\btwo\\b|இரண்டு/,2],[/\\bthree\\b|மூன்று/,3],[/\\bfour\\b|நான்கு/,4]];
+ for(const [re,n] of words)if(re.test(s))return n;
+ return null;
+}
+function extractSpokenDate(text){
+ let clean=String(text),match=null;
+ const names=['january','february','march','april','may','june','july','august','september','october','november','december'];
+ const mp=names.join('|'),monthNum=n=>names.indexOf(String(n).toLowerCase())+1;
+ let m=clean.match(new RegExp('\\b('+mp+')\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b','i'));
+ if(m)match={y:Number(m[3]||new Date().getFullYear()),mo:monthNum(m[1]),d:Number(m[2]),raw:m[0]};
+ if(!match){m=clean.match(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+('+mp+')\\s+(\\d{4})\\b','i'));if(m)match={y:Number(m[3]),mo:monthNum(m[2]),d:Number(m[1]),raw:m[0]};}
+ if(!match){m=clean.match(/\\b(\\d{4})-(\\d{1,2})-(\\d{1,2})\\b/);if(m)match={y:+m[1],mo:+m[2],d:+m[3],raw:m[0]};}
+ if(!match){m=clean.match(/\\b(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})\\b/);if(m)match={y:+m[3],mo:+m[2],d:+m[1],raw:m[0]};}
+ if(!match)return {date:localISO(),text:clean};
+ const dt=new Date(match.y,match.mo-1,match.d);
+ if(dt.getFullYear()!==match.y||dt.getMonth()!==match.mo-1||dt.getDate()!==match.d)return {date:localISO(),text:clean};
+ clean=clean.replace(match.raw,' ').replace(/\\s+/g,' ').trim();
+ return {date:localISO(dt),text:clean};
+}
 let commonDrafts=[];
 function splitVoiceSegments(text){
   return text.split(/[.;\n]+/).map(x=>x.trim()).filter(Boolean);
@@ -17,43 +49,39 @@ function amountFrom(text){
   const n=text.match(/\d+(?:[,.]\d{1,2})?/g);return n?Number(n[n.length-1].replace(',','.')):null;
 }
 function parseCommonSpeech(text){
-  const drafts=[];
-  const csv=String(text).split(',').map(x=>x.trim()).filter(Boolean);
-  if(csv.length>=4 && /other expenses|other expense|பிற செலவு/i.test(csv[0])){const amount=Number(csv[csv.length-1].replace(/[^0-9.]/g,''));if(amount>0){drafts.push({type:'other',date:localISO(),head:csv[0],subhead:csv[1],subsubhead:csv[2],description:'',amount,label:csv[0]+' · '+csv[1]+' · '+csv[2]});commonDrafts=drafts;renderCommonDrafts();$('parseMessage').textContent='One hierarchical expense detected. Confirm the category levels and amount before saving.';$('saveBtn').disabled=false;$('retryBtn').hidden=false;return;}}
-  const parts=splitVoiceSegments(text);let pendingDate=localISO(),pendingMilk=false;
-  for(const part of parts){
-    const l=part.toLowerCase();
-    if(/\btoday\b|இன்று/.test(l))pendingDate=localISO();
-    if(/milk|மில்க்|பால்/.test(l))pendingMilk=true;
-    if(pendingMilk){
-      const qty=parseQuantity(part);
-      if(qty){drafts.push({type:'milk',date:pendingDate,quantity:qty,label:'Milk',detail:qty+' litres',amount:null});pendingMilk=false;continue;}
-      if(/milk|மில்க்|பால்/.test(l))continue;
-    }
-    const amt=amountFrom(part);if(!(amt>0))continue;
-    if(/vegetable|காய்கறி|தக்காளி|வெங்காயம்|உருளைக்கிழங்கு/.test(l)){
-      drafts.push({type:'grocery',date:pendingDate,category:'Vegetables',item:part.replace(/\d+(?:[,.]\d+)?\s*(?:rupees?|rs\.?|ரூபாய்)?/ig,'').replace(/vegetables?|காய்கறி/ig,'').trim()||'Vegetables',amount:amt,label:'Vegetables'});continue;
-    }
-    if(/fruit|பழம்|வாழைப்பழம்/.test(l)){
-      drafts.push({type:'grocery',date:pendingDate,category:'Fruits',item:'Fruits',amount:amt,label:'Fruits'});continue;
-    }
-    if(/grocery|groceries|கிராசரி|மளிகை/.test(l)){
-      drafts.push({type:'grocery',date:pendingDate,category:'Groceries',item:'Groceries',amount:amt,label:'Groceries'});continue;
-    }
-    if(/household|வீட்டு/.test(l)){
-      drafts.push({type:'grocery',date:pendingDate,category:'Household',item:'Household',amount:amt,label:'Household'});continue;
-    }
-    // A named place or general travel phrase becomes a custom Travel expense.
-    if(/travel|trip|ooty|ஊட்டி|பயணம்/.test(l)){
-      let place=part.replace(/travel|trip|ooty|ஊட்டி|பயணம்/ig,'').replace(/\d+(?:[,.]\d+)?\s*(?:rupees?|rs\.?|ரூபாய்)?/ig,'').replace(/[,:-]/g,' ').trim();
-      if(/ooty/i.test(part)||/ஊட்டி/.test(part))place='Ooty';
-      drafts.push({type:'other',date:pendingDate,head:'Travel',subhead:place?(/trip/i.test(part)?place:place+' Trip'):'Travel',description:'',amount:amt,label:'Travel'+(place?' · '+place:'')});continue;
-    }
+ const drafts=[];
+ const csv=String(text).split(',').map(x=>x.trim()).filter(Boolean);
+ if(csv.length>=4 && /other expenses|other expense|பிற செலவு/i.test(csv[0])){
+  const amount=Number(csv[csv.length-1].replace(/[^0-9.]/g,''));
+  if(amount>0){drafts.push({type:'other',date:localISO(),head:csv[0],subhead:csv[1],subsubhead:csv[2],description:'',amount,label:csv[0]+' · '+csv[1]+' · '+csv[2]});commonDrafts=drafts;renderCommonDrafts();$('parseMessage').textContent='One hierarchical expense detected. Confirm the category levels and amount before saving.';$('saveBtn').disabled=false;$('retryBtn').hidden=false;return;}
+ }
+ const parts=splitVoiceSegments(text);let pendingDate=localISO(),pendingMilk=false;
+ for(const part of parts){
+  const extracted=extractSpokenDate(part);pendingDate=extracted.date;
+  const cleaned=extracted.text.replace(/\btoday\b|\bon\b|இன்று/ig,' ').trim();
+  const l=part.toLowerCase();
+  if(/milk|மில்க்|பால்/.test(l))pendingMilk=true;
+  if(pendingMilk){
+   const qty=parseQuantity(cleaned);
+   if(qty){drafts.push({type:'milk',date:pendingDate,quantity:qty,label:'Milk',detail:qty+' litres',amount:null});pendingMilk=false;continue;}
+   if(/milk|மில்க்|பால்/.test(l))continue;
   }
-  commonDrafts=drafts;
-  renderCommonDrafts();
-  $('parseMessage').textContent=drafts.length?`${drafts.length} expense item(s) detected. Review each item and correct anything before saving.`:'No expenses detected. Try: “Milk. Today one and a half litre. Vegetable 500 rupees. Groceries 800 rupees. Travel Ooty 4000 rupees.”';
-  $('saveBtn').disabled=!drafts.length;$('retryBtn').hidden=!drafts.length;
+  const amt=amountFrom(part);if(!(amt>0))continue;
+  if(/vegetable|காய்கறி|தக்காளி|வெங்காயம்|உருளைக்கிழங்கு/.test(l)){
+   drafts.push({type:'grocery',date:pendingDate,category:'Vegetables',item:cleaned.replace(/\\d+(?:[,.]\\d+)?\\s*(?:rupees?|rs\\.?|ரூபாய்)?/ig,'').replace(/vegetables?|காய்கறி/ig,'').trim()||'Vegetables',amount:amt,label:'Vegetables'});continue;
+  }
+  if(/fruit|பழம்|வாழைப்பழம்/.test(l)){drafts.push({type:'grocery',date:pendingDate,category:'Fruits',item:'Fruits',amount:amt,label:'Fruits'});continue;}
+  if(/grocery|groceries|கிராசரி|மளிகை/.test(l)){drafts.push({type:'grocery',date:pendingDate,category:'Groceries',item:'Groceries',amount:amt,label:'Groceries'});continue;}
+  if(/household|வீட்டு/.test(l)){drafts.push({type:'grocery',date:pendingDate,category:'Household',item:'Household',amount:amt,label:'Household'});continue;}
+  if(/travel|trip|ooty|ஊட்டி|பயணம்/.test(l)){
+   let place=cleaned.replace(/travel|trip|ooty|ஊட்டி|பயணம்/ig,'').replace(/\\d+(?:[,.]\\d+)?\\s*(?:rupees?|rs\\.?|ரூபாய்)?/ig,'').replace(/[,:-]/g,' ').trim();
+   if(/ooty/i.test(part)||/ஊட்டி/.test(part))place='Ooty';
+   drafts.push({type:'other',date:pendingDate,head:'Travel',subhead:place?(/trip/i.test(part)?place:place+' Trip'):'Travel',description:'',amount:amt,label:'Travel'+(place?' · '+place:'')});continue;
+  }
+ }
+ commonDrafts=drafts;renderCommonDrafts();
+ $('parseMessage').textContent=drafts.length?drafts.length+' expense item(s) detected. Review each item and correct anything before saving.':'No expenses detected. Try: “Milk one and a half litres”, “Milk one point two five litres”, or “Milk November 10th 2026 one litre”.';
+ $('saveBtn').disabled=!drafts.length;$('retryBtn').hidden=!drafts.length;
 }
 function renderCommonDrafts(){
   const host=$('commonDrafts');
@@ -120,8 +148,9 @@ if($('todayDate')) $('todayDate').textContent=new Date().toLocaleDateString('en-
 $('effectiveDate').value=localISO();$('expenseDate').value=localISO();$('otherDate').value=localISO();
 (async function boot(){
  initSpeech();
- try{const d=await api({action:'init'});appRate=Number(d.rate)||60;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';setupFilters(d);await loadMonth();}
- catch(e){$('rateDisplay').textContent='Not connected';showStatus('Connection error: '+e.message,true);setupFilters({years:[String(new Date().getFullYear())],currentYear:new Date().getFullYear(),currentMonth:new Date().getMonth()+1});}
+ $('rateDisplay').textContent='Loading rate…';
+ try{const d=await api({action:'init'});appRate=Number(d.rate)||0;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';setupFilters(d);await loadMonth();}
+ catch(e){$('rateDisplay').textContent='Rate unavailable';showStatus('Connection error: '+e.message,true);setupFilters({years:[String(new Date().getFullYear())],currentYear:new Date().getFullYear(),currentMonth:new Date().getMonth()+1});}
 })();
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {})); }

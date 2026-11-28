@@ -8,7 +8,7 @@
 <body>
   <div class="app-shell">
     <header class="topbar"><div class="brand-mark" aria-label="AFV AI">AFV</div><div class="brand-copy"><div class="eyebrow">AKASH FINEX</div><h1>VOICE<span> AI</span></h1><div class="brand-subtitle">AFV AI · PERSONAL EXPENSE INTELLIGENCE</div></div><div class="live-dot" title="App ready"></div></header>
-    <nav class="tabs" aria-label="Main navigation"><button class="tab active" data-tab="voice"> <span>◉</span> VOICE ENTRY</button><button class="tab" data-tab="data"><span>▤</span> MILK DATA</button><button class="tab" data-tab="grocery"><span>▣</span> GROCERY</button><button class="tab" data-tab="other"><span>＋</span> OTHER</button></nav>
+    <nav class="tabs" aria-label="Main navigation"><button class="tab active" data-tab="voice"> <span>◉</span> VOICE ENTRY</button><button class="tab" data-tab="data"><span>▤</span> MILK DATA</button><button class="tab" data-tab="grocery"><span>▣</span> GROCERY</button><button class="tab" data-tab="other"><span>＋</span> OTHER</button><button class="tab" data-tab="reports"><span>▧</span> REPORTS</button></nav>
 
     <main>
       <section id="voicePanel" class="panel">
@@ -73,6 +73,21 @@
         <div class="filters"><div><label for="otherMonth">MONTH</label><select id="otherMonth"><option value="">Select month</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></div><div><label for="otherYear">YEAR</label><select id="otherYear"><option value="2026">2026</option></select></div></div>
         <div class="stats-grid"><article class="stat-card"><span>TOTAL OTHER EXPENSES</span><strong id="otherTotal">₹0.00</strong></article><article class="stat-card"><span>ENTRIES</span><strong id="otherCount">0</strong></article></div>
         <div class="table-wrap grocery-table"><table><thead><tr><th>DATE</th><th>HEAD / DETAILS</th><th>AMOUNT</th><th>ACTION</th></tr></thead><tbody id="otherRecords"><tr><td colspan="3" class="empty">No other expenses for this month.</td></tr></tbody></table></div>
+      </section>
+
+      <section id="reportsPanel" class="panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow">DOWNLOAD CENTRE</p><h2>PDF reports</h2></div><span class="pill"><i></i> PDF EXPORT</span></div>
+        <div class="recognition-card report-card">
+          <p class="card-label">CHOOSE YOUR REPORT</p>
+          <div class="form-field"><label for="reportType">REPORT TYPE</label><select id="reportType">
+            <option value="milk">Milk report</option><option value="grocery">Grocery report</option><option value="other">Other expenses report</option><option value="combined" selected>Complete monthly report</option><option value="filtered">Category / place filtered report</option><option value="annual">Full year report (all expenses)</option>
+          </select></div>
+          <div class="filters report-filters"><div><label for="reportMonth">MONTH</label><select id="reportMonth"><option value="1" >January</option><option value="2" >February</option><option value="3" >March</option><option value="4" >April</option><option value="5" >May</option><option value="6" >June</option><option value="7" >July</option><option value="8" >August</option><option value="9" >September</option><option value="10" >October</option><option value="11" selected>November</option><option value="12" >December</option></select></div><div><label for="reportYear">YEAR</label><select id="reportYear"><option value="2026" selected>2026</option><option value="2025" >2025</option><option value="2024" >2024</option><option value="2023" >2023</option><option value="2022" >2022</option><option value="2021" >2021</option><option value="2020" >2020</option><option value="2019" >2019</option></select></div></div>
+          <div class="form-field report-filter-field" id="reportFilterField" hidden><label for="reportFilter">CATEGORY / PLACE / KEYWORD</label><input id="reportFilter" maxlength="80" placeholder="e.g. Travel, Varkala, Vegetables"></div>
+          <p class="modal-note">The PDF is generated from your saved Google Sheets records. Annual reports include all 12 months.</p>
+          <button id="downloadReportBtn" class="primary-btn">GENERATE &amp; DOWNLOAD PDF <span>↓</span></button>
+          <div id="reportStatus" class="status-message" role="status"></div>
+        </div>
       </section>
     </main>
     <footer>AKASH FINEX VOICE AI · AFV AI <span>•</span> SPEAK YOUR EXPENSES. LET INTELLIGENCE TRACK THEM.</footer>

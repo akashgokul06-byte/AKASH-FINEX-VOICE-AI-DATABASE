@@ -89,7 +89,13 @@ $('saveBtn').addEventListener('click',async()=>{
   showStatus(`Successfully saved ${saved} expense item(s).`);commonDrafts=[];renderCommonDrafts();$('transcript').textContent='Saved successfully.';$('parseMessage').textContent='Your expenses have been added to their respective records.';loadMonth();loadGrocery();loadOtherExpenses();
  }catch(e){showStatus(`Saved ${saved} item(s). ${e.message}`,true)}finally{$('saveBtn').disabled=!commonDrafts.length}
 });
-function setupFilters(init){$('monthSelect').innerHTML=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');availableYears=init.years||[];if(!availableYears.includes(String(init.currentYear)))availableYears.unshift(String(init.currentYear));$('yearSelect').innerHTML=availableYears.map(y=>`<option value="${y}">${y}</option>`).join('');$('monthSelect').value=String(init.currentMonth);$('yearSelect').value=String(init.currentYear);$('groceryMonth').innerHTML=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');$('groceryYear').innerHTML=availableYears.map(y=>`<option value="${y}">${y}</option>`).join('');$('groceryMonth').value=String(init.currentMonth);$('groceryYear').value=String(init.currentYear);$('otherMonth').innerHTML=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');$('otherYear').innerHTML=availableYears.map(y=>`<option value="${y}">${y}</option>`).join('');$('otherMonth').value=String(init.currentMonth);$('otherYear').value=String(init.currentYear)}
+function setupFilters(init){
+ const now=new Date(),month=Number(init.currentMonth)||now.getMonth()+1,year=Number(init.currentYear)||now.getFullYear();
+ const years=[...(init.years||[]).map(String)];if(!years.includes(String(year)))years.unshift(String(year));if(!years.length)years.push(String(year));availableYears=years;
+ const monthOptions=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join(''),yearOptions=years.map(y=>`<option value="${y}">${y}</option>`).join('');
+ ['monthSelect','groceryMonth','otherMonth'].forEach(id=>{$(id).innerHTML=monthOptions;$(id).value=String(month)});
+ ['yearSelect','groceryYear','otherYear'].forEach(id=>{$(id).innerHTML=yearOptions;$(id).value=String(year)});
+}
 async function loadMonth(){
  let month=Number($('monthSelect').value),year=Number($('yearSelect').value);const now=new Date();
  if(!(month>=1&&month<=12)){$('monthSelect').value=String(now.getMonth()+1);month=now.getMonth()+1;}

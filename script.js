@@ -31,12 +31,12 @@ function extractSpokenDate(text){
  let m=clean.match(new RegExp('\\b('+mp+')\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b','i'));
  if(m)match={y:Number(m[3]||new Date().getFullYear()),mo:monthNum(m[1]),d:Number(m[2]),raw:m[0]};
  if(!match){m=clean.match(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+('+mp+')\\s+(\\d{4})\\b','i'));if(m)match={y:Number(m[3]),mo:monthNum(m[2]),d:Number(m[1]),raw:m[0]};}
- if(!match){m=clean.match(/\\b(\\d{4})-(\\d{1,2})-(\\d{1,2})\\b/);if(m)match={y:+m[1],mo:+m[2],d:+m[3],raw:m[0]};}
- if(!match){m=clean.match(/\\b(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})\\b/);if(m)match={y:+m[3],mo:+m[2],d:+m[1],raw:m[0]};}
+ if(!match){m=clean.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);if(m)match={y:+m[1],mo:+m[2],d:+m[3],raw:m[0]};}
+ if(!match){m=clean.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\b/);if(m)match={y:+m[3],mo:+m[2],d:+m[1],raw:m[0]};}
  if(!match)return {date:localISO(),text:clean};
  const dt=new Date(match.y,match.mo-1,match.d);
  if(dt.getFullYear()!==match.y||dt.getMonth()!==match.mo-1||dt.getDate()!==match.d)return {date:localISO(),text:clean};
- clean=clean.replace(match.raw,' ').replace(/\\s+/g,' ').trim();
+ clean=clean.replace(match.raw,' ').replace(/\s+/g,' ').trim();
  return {date:localISO(dt),text:clean};
 }
 let commonDrafts=[];

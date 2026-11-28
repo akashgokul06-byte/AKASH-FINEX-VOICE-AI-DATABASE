@@ -169,3 +169,18 @@ main{width:100%;min-width:0;}
 .danger-btn:disabled{opacity:.6;cursor:wait}
 .delete-error{min-height:16px;color:#c34c43;font-size:11px;margin:8px 0 0}
 @media(max-width:600px){.delete-modal-card{align-self:center;margin:auto;border-radius:22px;padding:25px 19px}.delete-actions button{min-height:47px}}
+
+
+/* AFV AI neon-lime action treatment and report centre */
+.tabs{grid-template-columns:repeat(5,minmax(0,1fr));}
+.row-delete{border:1px solid #a6ed00;background:#c5ff2e;color:#111713;box-shadow:0 0 12px rgba(197,255,46,.38);}
+.row-delete:hover{background:#d6ff65;border-color:#8fd000;box-shadow:0 0 17px rgba(197,255,46,.58);}
+.danger-btn{background:#c5ff2e;color:#111713;border:1px solid #9bdc00;box-shadow:0 0 16px rgba(197,255,46,.38);}
+.danger-btn:hover{background:#d6ff65;box-shadow:0 0 20px rgba(197,255,46,.55);}
+.outline-btn,.add-category-btn{border:1px solid #a8e91b;background:#c5ff2e;color:#111713;box-shadow:0 0 10px rgba(197,255,46,.24);}
+.outline-btn:hover{background:#d6ff65;}
+.report-card .form-field{margin:12px 0;}
+.report-card .form-field select,.report-card .form-field input{width:100%;background:#f8f9f6;border:1px solid var(--line);border-radius:10px;padding:13px;font:inherit;font-size:14px;min-height:46px;color:var(--ink);}
+.report-filters{margin:15px 0;}
+.report-filter-field{margin-top:10px;}
+@media(max-width:600px){.tabs{grid-template-columns:repeat(5,minmax(0,1fr));}.tab{font-size:7px;letter-spacing:0;padding:6px 1px;}.report-card{padding:15px;}}

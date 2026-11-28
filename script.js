@@ -388,16 +388,26 @@ $('downloadReportBtn').addEventListener('click',async()=>{
   const btn=$('downloadReportBtn');btn.disabled=true;$('reportStatus').classList.remove('error');$('reportStatus').textContent='Generating your PDF from Google Sheets…';
   try{
     const d=await api({action:'pdfReport',reportType:type,month,year,filter,mainCategory,subcategory,subsubcategory});
-    if(!d || !d.base64) throw new Error('The server did not return a PDF file. Please check the Apps Script PDF permissions and deployment.');
-    const binary=atob(String(d.base64).replace(/\\s/g,''));
+    if(!d || !d.base64) throw new Error(d?.error || 'The Apps Script backend did not return PDF data.');
+    // Backend returns a base64-encoded PDF. Strip optional data-URL prefix and whitespace.
+    const encoded=String(d.base64).replace(/^data:application\\/pdf;base64,/i,'').replace(/\\s/g,'');
+    let binary;
+    try { binary=atob(encoded); } catch (_) { throw new Error('The PDF response was not valid base64.'); }
+    if(binary.length<100 || binary.slice(0,5)!=='%PDF-') throw new Error('The server response is not a valid PDF. Check the deployed Apps Script version.');
     const bytes=new Uint8Array(binary.length);
-    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    for(let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
     const blob=new Blob([bytes],{type:'application/pdf'});
-    if(blob.size<100) throw new Error('The generated PDF is empty or incomplete.');
     const url=URL.createObjectURL(blob);
-    const a=document.createElement('a');a.href=url;a.download=d.filename||'AFV_AI_Report.pdf';a.style.display='none';document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
-    $('reportStatus').textContent='PDF ready. '+d.recordCount+' record(s) · Total ₹'+Number(d.total||0).toFixed(2);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download=d.filename||'AFV_AI_Report.pdf';
+    a.style.display='none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // Keep the blob URL alive briefly so slower mobile browsers can begin the download.
+    setTimeout(()=>URL.revokeObjectURL(url),120000);
+    $('reportStatus').textContent='PDF downloaded · '+Number(d.recordCount||0)+' record(s) · Total ₹'+Number(d.total||0).toFixed(2);
   }catch(e){$('reportStatus').textContent='PDF generation failed: '+e.message;$('reportStatus').classList.add('error');}
   finally{btn.disabled=false;}
 });

@@ -75,9 +75,18 @@ function parseCommonSpeech(text){
   if(/grocery|groceries|கிராசரி|மளிகை/.test(l)){drafts.push({type:'grocery',date:pendingDate,category:'Groceries',item:'Groceries',amount:amt,label:'Groceries'});continue;}
   if(/household|வீட்டு/.test(l)){drafts.push({type:'grocery',date:pendingDate,category:'Household',item:'Household',amount:amt,label:'Household'});continue;}
   if(/travel|trip|ooty|ஊட்டி|பயணம்/.test(l)){
-   let place=cleaned.replace(/travel|trip|ooty|ஊட்டி|பயணம்/ig,'').replace(/\\d+(?:[,.]\\d+)?\\s*(?:rupees?|rs\\.?|ரூபாய்)?/ig,'').replace(/[,:-]/g,' ').trim();
-   if(/ooty/i.test(part)||/ஊட்டி/.test(part))place='Ooty';
-   drafts.push({type:'other',date:pendingDate,head:'Travel',subhead:place?(/trip/i.test(part)?place:place+' Trip'):'Travel',description:'',amount:amt,label:'Travel'+(place?' · '+place:'')});continue;
+   let detail=cleaned
+    .replace(/travel|trips?|ஊட்டி|பயணம்/ig,' ')
+    .replace(/\\b(?:rs\\.?|rupees?)\\b|ரூபாய்/ig,' ')
+    .replace(/₹?\\s*\\d+(?:[,.]\\d+)?/g,' ')
+    .replace(/[,:-]/g,' ').replace(/\\s+/g,' ').trim();
+   // First spoken place = subcategory; next activity/head = sub-subcategory;
+   // any remaining words = description (e.g. "myself and Tarun").
+   const words=detail.split(' ').filter(Boolean);
+   const place=/ooty|ஊட்டி/i.test(part)?'Ooty':(words.shift()||'Travel');
+   const activity=words.shift()||'';
+   const description=words.join(' ').trim();
+   drafts.push({type:'other',date:pendingDate,head:'Travel',subhead:place,subsubhead:activity,description,amount:amt,label:'Travel · '+place+(activity?' · '+activity:'')});continue;
   }
  }
  commonDrafts=drafts;renderCommonDrafts();
@@ -86,7 +95,7 @@ function parseCommonSpeech(text){
 }
 function renderCommonDrafts(){
   const host=$('commonDrafts');
-  host.innerHTML=commonDrafts.map((d,i)=>`<div class="common-draft"><div class="common-draft-top"><strong>${escapeHtml(d.label)}</strong><span>${d.type==='milk'?'MILK':d.type==='grocery'?'GROCERY':'OTHER'}</span></div><div class="common-draft-fields">${d.type==='milk'?`<label>Litres<input data-i="${i}" data-k="quantity" type="number" min="0.01" step="0.01" value="${d.quantity}"></label>`:`<label>${d.type==='grocery'?'Item':'Subhead'}<input data-i="${i}" data-k="${d.type==='grocery'?'item':'subhead'}" value="${escapeHtml(d.type==='grocery'?d.item:d.subhead)}"></label><label>Amount (₹)<input data-i="${i}" data-k="amount" type="number" min="1" step="0.01" value="${d.amount}"></label>`}<label>Date<input data-i="${i}" data-k="date" type="date" value="${d.date}"></label>${d.type==='milk'?`<span class="draft-rate">Rate applied automatically: ₹${appRate.toFixed(2)}/L</span>`:''}</div></div>`).join('');
+  host.innerHTML=commonDrafts.map((d,i)=>`<div class="common-draft"><div class="common-draft-top"><strong>${escapeHtml(d.label)}</strong><span>${d.type==='milk'?'MILK':d.type==='grocery'?'GROCERY':'OTHER'}</span></div><div class="common-draft-fields">${d.type==='milk'?`<label>Litres<input data-i="${i}" data-k="quantity" type="number" min="0.01" step="0.01" value="${d.quantity}"></label>`:`<label>${d.type==='grocery'?'Item':'Subcategory'}<input data-i="${i}" data-k="${d.type==='grocery'?'item':'subhead'}" value="${escapeHtml(d.type==='grocery'?d.item:d.subhead)}"></label>${d.type==='other'?`<label>Sub-subcategory<input data-i="${i}" data-k="subsubhead" value="${escapeHtml(d.subsubhead||'')}"></label><label>Description<input data-i="${i}" data-k="description" value="${escapeHtml(d.description||'')}"></label>`:''}<label>Amount (₹)<input data-i="${i}" data-k="amount" type="number" min="1" step="0.01" value="${d.amount}"></label>`}<label>Date<input data-i="${i}" data-k="date" type="date" value="${d.date}"></label>${d.type==='milk'?`<span class="draft-rate">Rate applied automatically: ₹${appRate.toFixed(2)}/L</span>`:''}</div></div>`).join('');
   host.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>{const d=commonDrafts[Number(el.dataset.i)];const k=el.dataset.k;d[k]=k==='amount'||k==='quantity'?Number(el.value):el.value;}));
 }
 function initSpeech(){

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'afv-ai-shell-pdf-fix';
+const CACHE_NAME = 'afv-ai-shell-pdf-v22';
 const CORE = ['./','./index.html','./style.css?v=19','./script.js?v=21','./manifest.webmanifest','./icon.svg'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE_NAME).then(c=>c.addAll(CORE)))});
 self.addEventListener('activate',e=>{e.waitUntil((async()=>{const ks=await caches.keys();await Promise.all(ks.filter(k=>k.startsWith('afv-ai-shell-')&&k!==CACHE_NAME).map(k=>caches.delete(k)));await self.clients.claim()})())});

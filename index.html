@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f3f3f1"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><meta name="description" content="AKASH FINEX VOICE AI (AFV AI) — Speak Your Expenses. Let Intelligence Track Them.">
-  <title>AKASH FINEX VOICE AI | AFV AI</title><link rel="stylesheet" href="style.css?v=19">
+  <title>AKASH FINEX VOICE AI | AFV AI</title><link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
   <div class="app-shell">
@@ -88,7 +88,7 @@
           <div class="form-field full"><label for="newSubheadName">NEW SUBCATEGORY UNDER SELECTED MAIN CATEGORY</label><input id="newSubheadName" maxlength="60" placeholder="e.g. Travel"></div><button id="addSubheadBtn" class="outline-btn full">＋ ADD SUBCATEGORY</button><div class="form-field full"><label for="newSubsubheadName">NEW SUB-SUBCATEGORY UNDER SELECTED SUBCATEGORY</label><input id="newSubsubheadName" maxlength="60" placeholder="e.g. OT"></div><button id="addSubsubheadBtn" class="outline-btn full">＋ ADD SUB-SUBCATEGORY</button><div id="headStatus" class="status-message full"></div>
         </div>
         <div class="filters"><div><label for="otherMonth">MONTH</label><select id="otherMonth"><option value="">Select month</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></div><div><label for="otherYear">YEAR</label><select id="otherYear"><option value="2026">2026</option></select></div></div>
-        <div class="stats-grid"><article class="stat-card"><span>TOTAL OTHER EXPENSES</span><strong id="otherTotal">₹0.00</strong></article><article class="stat-card"><span>ENTRIES</span><strong id="otherCount">0</strong></article></div>
+        <div class="filters other-category-filters"><div><label for="otherFilterHead">FILTER MAIN CATEGORY</label><select id="otherFilterHead"><option value="">All main categories</option></select></div><div><label for="otherFilterSubhead">FILTER SUBCATEGORY</label><select id="otherFilterSubhead"><option value="">All subcategories</option></select></div><div class="full"><label for="otherFilterSubsubhead">FILTER SUB-SUBCATEGORY</label><select id="otherFilterSubsubhead"><option value="">All sub-subcategories</option></select></div></div><div class="stats-grid"><article class="stat-card"><span>TOTAL OTHER EXPENSES</span><strong id="otherTotal">₹0.00</strong></article><article class="stat-card"><span>ENTRIES</span><strong id="otherCount">0</strong></article></div>
         <div class="table-wrap grocery-table"><table><thead><tr><th>DATE</th><th>HEAD / DETAILS</th><th>AMOUNT</th><th>ACTION</th></tr></thead><tbody id="otherRecords"><tr><td colspan="3" class="empty">No other expenses for this month.</td></tr></tbody></table></div>
       </section>
 
@@ -100,7 +100,7 @@
             <option value="milk">Milk report</option><option value="grocery">Grocery report</option><option value="other">Other expenses report</option><option value="combined" selected>Complete monthly report</option><option value="filtered">Category / place filtered report</option><option value="annual">Full year report (all expenses)</option>
           </select></div>
           <div class="filters report-filters"><div><label for="reportMonth">MONTH</label><select id="reportMonth"><option value="1" >January</option><option value="2" >February</option><option value="3" >March</option><option value="4" >April</option><option value="5" >May</option><option value="6" >June</option><option value="7" >July</option><option value="8" >August</option><option value="9" >September</option><option value="10" >October</option><option value="11" selected>November</option><option value="12" >December</option></select></div><div><label for="reportYear">YEAR</label><select id="reportYear"><option value="2026" selected>2026</option><option value="2025" >2025</option><option value="2024" >2024</option><option value="2023" >2023</option><option value="2022" >2022</option><option value="2021" >2021</option><option value="2020" >2020</option><option value="2019" >2019</option></select></div></div>
-          <div class="form-field report-filter-field" id="reportFilterField" hidden><label for="reportFilter">CATEGORY / PLACE / KEYWORD</label><input id="reportFilter" maxlength="80" placeholder="e.g. Travel, Varkala, Vegetables"></div>
+          <div class="form-field report-filter-field" id="reportFilterField" hidden><label for="reportFilter">OPTIONAL KEYWORD</label><input id="reportFilter" maxlength="80" placeholder="e.g. boating, hotel"></div><div id="reportTreeFilters" class="filters" hidden><div><label for="reportMainCategory">MAIN CATEGORY</label><select id="reportMainCategory"><option value="">All main categories</option></select></div><div><label for="reportSubcategory">SUBCATEGORY</label><select id="reportSubcategory"><option value="">All subcategories</option></select></div><div class="full"><label for="reportSubsubcategory">SUB-SUBCATEGORY</label><select id="reportSubsubcategory"><option value="">All sub-subcategories</option></select></div></div>
           <p class="modal-note">The PDF is generated from your saved Google Sheets records. Annual reports include all 12 months.</p>
           <button id="downloadReportBtn" class="primary-btn">GENERATE &amp; DOWNLOAD PDF <span>↓</span></button>
           <div id="reportStatus" class="status-message" role="status"></div>
@@ -119,5 +119,5 @@
       <div class="delete-actions"><button id="cancelDeleteBtn" class="outline-btn">CANCEL</button><button id="confirmDeleteBtn" class="danger-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7"/></svg> DELETE</button></div>
     </div>
   </div>
-  <script src="script.js?v=19"></script>
+  <script src="script.js?v=20"></script>
 </body></html>

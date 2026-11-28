@@ -1,30 +1,5 @@
-const CACHE_NAME = 'afv-ai-shell-v18';
-const CORE = ['./','./index.html','./style.css?v=18','./script.js?v=18','./manifest.webmanifest','./icon.svg'];
-self.addEventListener('install', event => {
-  self.skipWaiting();
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(CORE)));
-});
-self.addEventListener('activate', event => {
-  event.waitUntil((async()=>{
-    const keys=await caches.keys();
-    await Promise.all(keys.filter(k=>k.startsWith('afv-ai-shell-')&&k!==CACHE_NAME).map(k=>caches.delete(k)));
-    await self.clients.claim();
-  })());
-});
-self.addEventListener('fetch', event => {
-  if(event.request.method!=='GET') return;
-  const url=new URL(event.request.url);
-  if(url.origin!==self.location.origin) return;
-  // Network-first for app shell so mobile/PWA clients receive GitHub Pages updates.
-  if(url.pathname.endsWith('/')||/\.(html|css|js|webmanifest|svg)$/.test(url.pathname)){
-    event.respondWith((async()=>{
-      try{
-        const fresh=await fetch(event.request,{cache:'no-store'});
-        if(fresh&&fresh.ok){const cache=await caches.open(CACHE_NAME);cache.put(event.request,fresh.clone());}
-        return fresh;
-      }catch(err){
-        return (await caches.match(event.request)) || (await caches.match('./index.html'));
-      }
-    })());
-  }
-});
+const CACHE_NAME = 'afv-ai-shell-v19';
+const CORE = ['./','./index.html','./style.css?v=19','./script.js?v=19','./manifest.webmanifest','./icon.svg'];
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE_NAME).then(c=>c.addAll(CORE)))});
+self.addEventListener('activate',e=>{e.waitUntil((async()=>{const ks=await caches.keys();await Promise.all(ks.filter(k=>k.startsWith('afv-ai-shell-')&&k!==CACHE_NAME).map(k=>caches.delete(k)));await self.clients.claim()})())});
+self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const u=new URL(e.request.url);if(u.origin!==self.location.origin)return;if(u.pathname.endsWith('/')||/\.(html|css|js|webmanifest|svg)$/.test(u.pathname)){e.respondWith((async()=>{try{const r=await fetch(e.request,{cache:'no-store'});if(r&&r.ok){const c=await caches.open(CACHE_NAME);c.put(e.request,r.clone())}return r}catch(_){return(await caches.match(e.request))||(await caches.match('./index.html'))}})())}});

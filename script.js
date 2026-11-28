@@ -5,7 +5,7 @@ const months = ['January','February','March','April','May','June','July','August
 let detectedQuantity = null, recognition = null, appRate = 0, availableYears = [];
 function localISO(d=new Date()){const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)}
 function showStatus(message,error=false){$('saveStatus').textContent=message;$('saveStatus').classList.toggle('error',error)}
-function api(params){return new Promise((resolve,reject)=>{if(!API_URL.startsWith('https://script.google.com/'))return reject(new Error('Add your Apps Script Web App URL in script.js first.'));const cb='milkCb'+Date.now()+Math.floor(Math.random()*10000);const script=document.createElement('script');const timer=setTimeout(()=>{cleanup();reject(new Error('Server timed out. Please try again.'));},20000);function cleanup(){clearTimeout(timer);delete window[cb];script.remove()}window[cb]=data=>{cleanup();if(data&&data.ok)resolve(data);else reject(new Error(data?.error||'Request failed.'))};script.onerror=()=>{cleanup();reject(new Error('Could not connect to Google Sheets.'))};script.src=API_URL+'?'+new URLSearchParams({...params,callback:cb}).toString();document.body.appendChild(script)})}
+function api(params){return new Promise((resolve,reject)=>{if(!API_URL.startsWith('https://script.google.com/'))return reject(new Error('Add your Apps Script Web App URL in script.js first.'));const cb='milkCb'+Date.now()+Math.floor(Math.random()*10000);const script=document.createElement('script');const timer=setTimeout(()=>{cleanup();reject(new Error('PDF/server request timed out after 60 seconds. Please retry.'));},60000);function cleanup(){clearTimeout(timer);delete window[cb];script.remove()}window[cb]=data=>{cleanup();if(data&&data.ok)resolve(data);else reject(new Error(data?.error||'Request failed.'))};script.onerror=()=>{cleanup();reject(new Error('Could not connect to Google Sheets.'))};script.src=API_URL+'?'+new URLSearchParams({...params,callback:cb}).toString();document.body.appendChild(script)})}
 function parseQuantity(text){
  const s=String(text).toLowerCase().replace(/,/g,'.').replace(/litres?|liters?|லிட்டர்|லிட்டர்கள்/g,' ').trim();
  const phrases=[
@@ -388,12 +388,16 @@ $('downloadReportBtn').addEventListener('click',async()=>{
   const btn=$('downloadReportBtn');btn.disabled=true;$('reportStatus').classList.remove('error');$('reportStatus').textContent='Generating your PDF from Google Sheets…';
   try{
     const d=await api({action:'pdfReport',reportType:type,month,year,filter,mainCategory,subcategory,subsubcategory});
-    const binary=atob(d.base64), bytes=new Uint8Array(binary.length);
+    if(!d || !d.base64) throw new Error('The server did not return a PDF file. Please check the Apps Script PDF permissions and deployment.');
+    const binary=atob(String(d.base64).replace(/\\s/g,''));
+    const bytes=new Uint8Array(binary.length);
     for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
-    const blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob);
-    const a=document.createElement('a');a.href=url;a.download=d.filename||'AFV_AI_Report.pdf';document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),15000);
-    $('reportStatus').textContent='PDF downloaded. '+d.recordCount+' record(s) · Total ₹'+Number(d.total||0).toFixed(2);
+    const blob=new Blob([bytes],{type:'application/pdf'});
+    if(blob.size<100) throw new Error('The generated PDF is empty or incomplete.');
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;a.download=d.filename||'AFV_AI_Report.pdf';a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    $('reportStatus').textContent='PDF ready. '+d.recordCount+' record(s) · Total ₹'+Number(d.total||0).toFixed(2);
   }catch(e){$('reportStatus').textContent='PDF generation failed: '+e.message;$('reportStatus').classList.add('error');}
   finally{btn.disabled=false;}
 });

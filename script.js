@@ -222,7 +222,7 @@ function updateSubheadOptions(){
   $('otherSubhead').innerHTML=subs.length?subs.map(s=>`<option value="${escapeHtml(typeof s==='string'?s:s.name)}">${escapeHtml(typeof s==='string'?s:s.name)}</option>`).join(''):'<option value="">No subhead yet – add one below</option>';updateSubsubheadOptions();
 }
 async function loadOtherHeads(){
-  try{const d=await api({action:'otherSetup'});otherHeads=d.heads||[];populateHeadSelects()}
+  try{const d=await api({action:'otherSetup'});otherHeads=d.heads||[];populateHeadSelects();fillExpenseFilterOptions()}
   catch(e){headStatus(e.message,true)}
 }
 $('otherHead').addEventListener('change',updateSubheadOptions);$('otherSubhead').addEventListener('change',updateSubsubheadOptions);
@@ -277,12 +277,42 @@ $('saveOtherBtn').addEventListener('click',async()=>{
   try{const r=await api({action:'saveOtherExpense',date,head,subhead,subsubhead,description,amount:String(amount)});otherStatus('Saved '+r.head+(r.subhead?' · '+r.subhead:'')+(r.subsubhead?' · '+r.subsubhead:'')+' · ₹'+r.amount.toFixed(2));$('otherDescription').value='';$('otherAmount').value='';$('otherTranscript').textContent='Your spoken expense will appear here…';$('otherMonth').value=String(Number(date.slice(5,7)));$('otherYear').value=date.slice(0,4);if(!$('otherYear').querySelector(`option[value="${date.slice(0,4)}"]`))$('otherYear').insertAdjacentHTML('beforeend',`<option value="${date.slice(0,4)}">${date.slice(0,4)}</option>`);loadOtherExpenses()}
   catch(e){otherStatus(e.message,true)}finally{$('saveOtherBtn').disabled=!(Number($('otherAmount').value)>0)}
 });
-async function loadOtherExpenses(){
-  const month=Number($('otherMonth').value),year=Number($('otherYear').value);if(!month||!year)return;
-  $('otherRecords').innerHTML='<tr><td colspan="3" class="empty">Loading…</td></tr>';
-  try{const d=await api({action:'otherExpenses',month:String(month),year:String(year)});$('otherTotal').textContent='₹'+d.totalExpense.toFixed(2);$('otherCount').textContent=String(d.entryCount||0);$('otherRecords').innerHTML=d.entries.length?d.entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td><strong>${escapeHtml(x.head)}</strong><br><small>${escapeHtml(x.subhead||'')}${x.subsubhead?' · '+escapeHtml(x.subsubhead):''}${x.description?' · '+escapeHtml(x.description):''}</small></td><td>₹${x.amount.toFixed(2)}</td><td><button class="row-delete" aria-label="Delete other expense" title="Delete entry" data-delete-type="other" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></td></tr>`).join(''):'<tr><td colspan="3" class="empty">No other expenses for this month.</td></tr>'}
-  catch(e){$('otherRecords').innerHTML=`<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`}
+let otherAllEntries=[];
+function renderOtherExpenseRows(){
+ const head=$('otherFilterHead')?.value||'',sub=$('otherFilterSubhead')?.value||'',subsub=$('otherFilterSubsubhead')?.value||'';
+ const rows=otherAllEntries.filter(x=>(!head||x.head===head)&&(!sub||x.subhead===sub)&&(!subsub||x.subsubhead===subsub));
+ const total=rows.reduce((s,x)=>s+Number(x.amount||0),0);
+ $('otherTotal').textContent='₹'+total.toFixed(2);$('otherCount').textContent=String(rows.length);
+ $('otherRecords').innerHTML=rows.length?rows.map(x=>`<tr><td>${formatDate(x.date)}</td><td><strong>${escapeHtml(x.head)}</strong><br><small>${escapeHtml(x.subhead||'')}${x.subsubhead?' · '+escapeHtml(x.subsubhead):''}${x.description?' · '+escapeHtml(x.description):''}</small></td><td>₹${Number(x.amount).toFixed(2)}</td><td><button class="row-delete" aria-label="Delete other expense" title="Delete entry" data-delete-type="other" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No expenses match these filters.</td></tr>';
 }
+function fillExpenseFilterOptions(){
+ const head=$('otherFilterHead'), report=$('reportMainCategory');
+ const options='<option value="">All main categories</option>'+otherHeads.map(h=>`<option value="${escapeHtml(h.name)}">${escapeHtml(h.name)}</option>`).join('');
+ if(head)head.innerHTML=options;
+ if(report)report.innerHTML=options;
+ updateExpenseFilterOptions();
+}
+function updateExpenseFilterOptions(){
+ const h=$('otherFilterHead')?.value||'', r=$('reportMainCategory')?.value||'';
+ const make=(headId,subId,ssId)=>{
+  const head=otherHeads.find(x=>x.name===$(headId).value);
+  const subs=(head?.subheads||[]).map(x=>typeof x==='string'?{name:x,subsubheads:[]}:x);
+  $(subId).innerHTML='<option value="">All subcategories</option>'+subs.map(x=>`<option value="${escapeHtml(x.name)}">${escapeHtml(x.name)}</option>`).join('');
+  const sub=subs.find(x=>x.name===$(subId).value);
+  $(ssId).innerHTML='<option value="">All sub-subcategories</option>'+((sub?.subsubheads)||[]).map(x=>`<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');
+ };
+ if($('otherFilterHead'))make('otherFilterHead','otherFilterSubhead','otherFilterSubsubhead');
+ if($('reportMainCategory'))make('reportMainCategory','reportSubcategory','reportSubsubcategory');
+}
+async function loadOtherExpenses(){
+ const month=Number($('otherMonth').value),year=Number($('otherYear').value);if(!month||!year)return;
+ $('otherRecords').innerHTML='<tr><td colspan="4" class="empty">Loading…</td></tr>';
+ try{const d=await api({action:'otherExpenses',month:String(month),year:String(year)});otherAllEntries=d.entries||[];renderOtherExpenseRows();}
+ catch(e){$('otherRecords').innerHTML=`<tr><td colspan="4" class="empty">${escapeHtml(e.message)}</td></tr>`;}
+}
+$('otherFilterHead')?.addEventListener('change',()=>{updateExpenseFilterOptions();renderOtherExpenseRows()});
+$('otherFilterSubhead')?.addEventListener('change',()=>{updateExpenseFilterOptions();renderOtherExpenseRows()});
+$('otherFilterSubsubhead')?.addEventListener('change',renderOtherExpenseRows);
 $('otherMonth').addEventListener('change',loadOtherExpenses);$('otherYear').addEventListener('change',loadOtherExpenses);
 let pendingDelete=null;
 function closeDeleteModal(){ $('deleteModal').hidden=true; pendingDelete=null; $('deleteError').textContent=''; $('confirmDeleteBtn').disabled=false; }
@@ -338,16 +368,16 @@ initGrocerySpeech();
 
 
 // PDF report centre
-$('reportType').addEventListener('change',()=>{
-  $('reportFilterField').hidden=$('reportType').value!=='filtered';
+$('reportMainCategory')?.addEventListener('change',updateExpenseFilterOptions);$('reportSubcategory')?.addEventListener('change',updateExpenseFilterOptions);\n$('reportType').addEventListener('change',()=>{
+  $('reportFilterField').hidden=$('reportType').value!=='filtered';$('reportTreeFilters').hidden=$('reportType').value!=='filtered';
   $('reportMonth').disabled=$('reportType').value==='annual';
 });
 $('downloadReportBtn').addEventListener('click',async()=>{
-  const type=$('reportType').value, month=$('reportMonth').value, year=$('reportYear').value, filter=$('reportFilter').value.trim();
-  if(type==='filtered'&&!filter){$('reportStatus').textContent='Enter a category, place or keyword to filter.';$('reportStatus').classList.add('error');return;}
+  const type=$('reportType').value, month=$('reportMonth').value, year=$('reportYear').value, filter=$('reportFilter').value.trim(), mainCategory=$('reportMainCategory')?.value||'', subcategory=$('reportSubcategory')?.value||'', subsubcategory=$('reportSubsubcategory')?.value||'';
+  if(type==='filtered'&&!filter&&!mainCategory&&!subcategory&&!subsubcategory){$('reportStatus').textContent='Choose a category filter or enter a keyword.';$('reportStatus').classList.add('error');return;}
   const btn=$('downloadReportBtn');btn.disabled=true;$('reportStatus').classList.remove('error');$('reportStatus').textContent='Generating your PDF from Google Sheets…';
   try{
-    const d=await api({action:'pdfReport',reportType:type,month,year,filter});
+    const d=await api({action:'pdfReport',reportType:type,month,year,filter,mainCategory,subcategory,subsubcategory});
     const binary=atob(d.base64), bytes=new Uint8Array(binary.length);
     for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
     const blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob);

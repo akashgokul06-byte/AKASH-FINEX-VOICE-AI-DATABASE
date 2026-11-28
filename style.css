@@ -156,3 +156,16 @@ main{width:100%;min-width:0;}
 .common-draft-fields input{width:100%;min-width:0;border:1px solid var(--line);border-radius:9px;padding:10px;font:inherit;font-size:14px;color:var(--ink);background:#f8f9f6;}
 .draft-rate{grid-column:1/-1;font-size:10px;color:#729d19;}
 \n.row-delete{border:1px solid #f0c6c1;background:#fff7f6;color:#b84235;border-radius:8px;padding:7px 9px;font-size:9px;font-weight:900;letter-spacing:.5px;cursor:pointer}.row-delete:disabled{opacity:.55;cursor:wait}\n
+.row-delete{width:34px;height:34px;display:inline-grid;place-items:center;border:1px solid #f2d0cc;background:#fff7f6;color:#c34c40;border-radius:11px;padding:0;cursor:pointer;transition:transform .15s,background .15s,border-color .15s}
+.row-delete:hover{background:#ffe9e6;border-color:#e8aaa3;transform:translateY(-1px)}
+.row-delete svg,.danger-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.delete-modal-card{text-align:center;max-width:390px}
+.delete-icon-wrap{width:54px;height:54px;border-radius:17px;background:#fff0ee;color:#c34c40;display:grid;place-items:center;margin:0 auto 15px}
+.delete-icon-wrap svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.delete-modal-card h2{font-size:22px;margin:7px 0 9px}
+.delete-modal-card .modal-note{margin:0 auto 12px;max-width:290px}
+.delete-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+.danger-btn{display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:11px;padding:13px;background:#c94f43;color:#fff;font-size:10px;font-weight:950;letter-spacing:1px;cursor:pointer}
+.danger-btn:disabled{opacity:.6;cursor:wait}
+.delete-error{min-height:16px;color:#c34c43;font-size:11px;margin:8px 0 0}
+@media(max-width:600px){.delete-modal-card{align-self:center;margin:auto;border-radius:22px;padding:25px 19px}.delete-actions button{min-height:47px}}

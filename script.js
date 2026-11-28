@@ -292,3 +292,25 @@ function initGrocerySpeech(){
 }
 $('groceryMicBtn').addEventListener('click',()=>{if(!groceryRecognition)initGrocerySpeech();if(!groceryRecognition)return;groceryRecognition.lang=$('voiceLanguage').value;try{groceryRecognition.start()}catch(e){setExpenseStatus('Microphone is already active. Wait and retry.',true)}});
 initGrocerySpeech();
+
+
+// PDF report centre
+$('reportType').addEventListener('change',()=>{
+  $('reportFilterField').hidden=$('reportType').value!=='filtered';
+  $('reportMonth').disabled=$('reportType').value==='annual';
+});
+$('downloadReportBtn').addEventListener('click',async()=>{
+  const type=$('reportType').value, month=$('reportMonth').value, year=$('reportYear').value, filter=$('reportFilter').value.trim();
+  if(type==='filtered'&&!filter){$('reportStatus').textContent='Enter a category, place or keyword to filter.';$('reportStatus').classList.add('error');return;}
+  const btn=$('downloadReportBtn');btn.disabled=true;$('reportStatus').classList.remove('error');$('reportStatus').textContent='Generating your PDF from Google Sheets…';
+  try{
+    const d=await api({action:'pdfReport',reportType:type,month,year,filter});
+    const binary=atob(d.base64), bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    const blob=new Blob([bytes],{type:'application/pdf'}),url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;a.download=d.filename||'AFV_AI_Report.pdf';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),15000);
+    $('reportStatus').textContent='PDF downloaded. '+d.recordCount+' record(s) · Total ₹'+Number(d.total||0).toFixed(2);
+  }catch(e){$('reportStatus').textContent='PDF generation failed: '+e.message;$('reportStatus').classList.add('error');}
+  finally{btn.disabled=false;}
+});

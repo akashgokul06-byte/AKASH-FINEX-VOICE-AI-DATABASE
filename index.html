@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f3f3f1"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><meta name="description" content="AKASH FINEX VOICE AI (AFV AI) — Speak Your Expenses. Let Intelligence Track Them.">
+  <title>AKASH FINEX VOICE AI | AFV AI</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar"><div class="brand-mark" aria-label="AFV AI">AFV</div><div class="brand-copy"><div class="eyebrow">AKASH FINEX</div><h1>VOICE<span> AI</span></h1><div class="brand-subtitle">AFV AI · PERSONAL EXPENSE INTELLIGENCE</div></div><div class="live-dot" title="App ready"></div></header>
+    <nav class="tabs" aria-label="Main navigation"><button class="tab active" data-tab="voice"> <span>◉</span> VOICE ENTRY</button><button class="tab" data-tab="data"><span>▤</span> MILK DATA</button><button class="tab" data-tab="grocery"><span>▣</span> GROCERY</button><button class="tab" data-tab="other"><span>＋</span> OTHER</button></nav>
+
+    <main>
+      <section id="voicePanel" class="panel">
+        <div class="section-heading"><div><p class="eyebrow">ONE MIC · EVERY EXPENSE</p><h2>Speak your expenses</h2></div><span class="pill"><i></i> READY</span></div>
+        <div class="mic-stage"><div class="mic-halo"><button id="micBtn" class="mic-button" aria-label="Start common voice recording"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 16v4m-4 0h8"/></svg></button></div><div id="micStatus" class="mic-status">TAP TO SPEAK</div><p class="hint">Milk, vegetables, groceries, travel — say everything in one go</p></div>
+        <div class="voice-controls"><label for="voiceLanguage">VOICE LANGUAGE</label><select id="voiceLanguage"><option value="en-IN">English (India)</option><option value="ta-IN">Tamil (தமிழ்)</option></select></div>
+        <div class="recognition-card"><div class="card-label">WHAT I HEARD</div><p id="transcript" class="transcript">Example: “Milk. Today one and a half litre. Vegetable 500 rupees. Groceries 800 rupees. Travel Ooty 4000 rupees.”</p><p id="parseMessage" class="parse-message">Speak multiple expenses naturally. Check each detected entry before saving.</p></div>
+        <div id="commonDrafts" class="common-drafts"></div>
+        <button id="saveBtn" class="primary-btn" disabled>CONFIRM &amp; SAVE ALL <span>↗</span></button><button id="retryBtn" class="text-btn" hidden>Try voice entry again</button>
+        <div id="saveStatus" class="status-message" role="status"></div>
+        <div class="rate-strip"><span>Current milk rate</span><strong id="rateDisplay">₹60 / litre</strong><button id="editRateBtn" class="small-link">CHANGE</button></div>
+      </section>
+
+      <section id="dataPanel" class="panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow">YOUR RECORDS</p><h2>Monthly overview</h2></div><span class="pill"><i></i> LIVE DATA</span></div>
+        <div class="filters"><div><label for="monthSelect">MONTH</label><select id="monthSelect"></select></div><div><label for="yearSelect">YEAR</label><select id="yearSelect"></select></div></div>
+        <div class="stats-grid"><article class="stat-card"><span>TOTAL MILK</span><strong id="totalLitres">0.00 <small>L</small></strong></article><article class="stat-card"><span>TOTAL EXPENSE</span><strong id="totalExpense">₹0.00</strong></article></div>
+        <div class="records-head"><h3>Daily entries</h3><span id="entryCount">0 DAYS</span></div>
+        <div class="table-wrap"><table><thead><tr><th>DATE</th><th>QUANTITY</th><th>AMOUNT</th></tr></thead><tbody id="recordsBody"><tr><td colspan="3" class="empty">No entries for this month.</td></tr></tbody></table></div>
+        <div class="monthly-foot"><span>Average per recorded day</span><strong id="dailyAverage">0.00 L</strong></div>
+        <button id="refreshBtn" class="outline-btn">↻ REFRESH DATA</button>
+      </section>
+
+      <section id="groceryPanel" class="panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow">DAILY PURCHASES</p><h2>Grocery expenses</h2></div><span class="pill"><i></i> EXPENSE LOG</span></div>
+        <div class="other-mic-card grocery-voice"><p class="card-label">SPEAK YOUR PURCHASE</p><button id="groceryMicBtn" class="mic-button other-mic" aria-label="Speak grocery purchase"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 16v4m-4 0h8"/></svg></button><div id="groceryMicStatus" class="mic-status">TAP TO SPEAK</div><p class="hint">“Tomatoes 40 rupees” or “Rice 500 rupees”</p><p id="groceryTranscript" class="grocery-transcript"></p></div>
+        <div class="grocery-form">
+          <div class="form-field"><label for="expenseDate">PURCHASE DATE</label><input id="expenseDate" type="date"></div>
+          <div class="form-field"><label for="expenseCategory">CATEGORY</label><select id="expenseCategory"><option>Vegetables</option><option>Fruits</option><option>Groceries</option><option>Household</option><option>Other</option></select></div>
+          <div class="form-field"><label for="expenseItem">ITEM / DESCRIPTION</label><input id="expenseItem" type="text" maxlength="100" placeholder="e.g. Tomato, rice, oil"></div>
+          <div class="form-field"><label for="expenseAmount">AMOUNT (₹)</label><input id="expenseAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 120"></div>
+          <div class="form-field full"><label for="expenseNotes">NOTES (OPTIONAL)</label><input id="expenseNotes" type="text" maxlength="200" placeholder="Shop name or extra details"></div>
+          <button id="saveExpenseBtn" class="primary-btn full">SAVE GROCERY EXPENSE <span>↗</span></button>
+          <div id="expenseStatus" class="status-message full" role="status"></div>
+        </div>
+        <div class="records-head"><h3>Monthly grocery history</h3></div>
+        <div class="filters"><div><label for="groceryMonth">MONTH</label><select id="groceryMonth"></select></div><div><label for="groceryYear">YEAR</label><select id="groceryYear"></select></div></div>
+        <div class="stats-grid"><article class="stat-card"><span>TOTAL EXPENSE</span><strong id="groceryTotal">₹0.00</strong></article><article class="stat-card"><span>PURCHASES</span><strong id="groceryCount">0</strong></article></div>
+        <div class="table-wrap grocery-table"><table><thead><tr><th>DATE</th><th>CATEGORY / ITEM</th><th>AMOUNT</th></tr></thead><tbody id="groceryRecords"><tr><td colspan="3" class="empty">No grocery expenses for this month.</td></tr></tbody></table></div>
+        <button id="refreshGroceryBtn" class="outline-btn">↻ REFRESH GROCERY DATA</button>
+      </section>
+      <section id="otherPanel" class="panel" hidden>
+        <div class="section-heading"><div><p class="eyebrow">CUSTOM EXPENSES</p><h2>Other expenses</h2></div><span class="pill"><i></i> VOICE FIRST</span></div>
+        <div class="other-mic-card"><p class="card-label">SAY YOUR EXPENSE</p><button id="otherMicBtn" class="mic-button other-mic" aria-label="Speak other expense"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 16v4m-4 0h8"/></svg></button><div id="otherMicStatus" class="mic-status">TAP TO SPEAK</div><p class="hint">“Other Expenses, Travel, OT, 800”</p></div>
+        <div class="voice-controls"><label for="otherVoiceLanguage">VOICE LANGUAGE</label><select id="otherVoiceLanguage"><option value="en-IN">English (India)</option><option value="ta-IN">Tamil (தமிழ்)</option></select></div>
+        <div class="recognition-card"><div class="card-label">WHAT I HEARD</div><p id="otherTranscript" class="transcript">Your spoken expense will appear here…</p><div class="divider"></div>
+          <div class="other-fields">
+            <div class="form-field"><label for="otherHead">EXPENSE HEAD</label><select id="otherHead"></select></div>
+            <div class="form-field"><label for="otherSubhead">SUBHEAD / TRIP / PROJECT</label><select id="otherSubhead"></select></div>
+            <div class="form-field"><label for="otherSubsubhead">SUB-SUBCATEGORY</label><select id="otherSubsubhead"><option value="">Optional</option></select></div>
+            <div class="form-field full"><label for="otherDescription">DESCRIPTION</label><input id="otherDescription" maxlength="160" placeholder="e.g. Hotel booking"></div>
+            <div class="form-field"><label for="otherAmount">AMOUNT (₹)</label><input id="otherAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="2500"></div>
+            <div class="form-field"><label for="otherDate">DATE</label><input id="otherDate" type="date"></div>
+          </div>
+          <p id="otherParseMessage" class="parse-message">Speak the head, subhead, description and amount. Verify before saving.</p><button id="saveOtherBtn" class="primary-btn" disabled>SAVE OTHER EXPENSE ↗</button><div id="otherStatus" class="status-message"></div>
+        </div>
+        <div class="records-head"><h3>Manage expense heads</h3><span>CUSTOMISE</span></div>
+        <div class="grocery-form">
+          <div class="form-field"><label for="newHeadName">NEW EXPENSE HEAD</label><input id="newHeadName" maxlength="50" placeholder="e.g. Travel"></div><button id="addHeadBtn" class="outline-btn add-category-btn">＋ ADD HEAD</button>
+          <div class="form-field full"><label for="newSubheadName">NEW SUBCATEGORY UNDER SELECTED MAIN CATEGORY</label><input id="newSubheadName" maxlength="60" placeholder="e.g. Travel"></div><button id="addSubheadBtn" class="outline-btn full">＋ ADD SUBCATEGORY</button><div class="form-field full"><label for="newSubsubheadName">NEW SUB-SUBCATEGORY UNDER SELECTED SUBCATEGORY</label><input id="newSubsubheadName" maxlength="60" placeholder="e.g. OT"></div><button id="addSubsubheadBtn" class="outline-btn full">＋ ADD SUB-SUBCATEGORY</button><div id="headStatus" class="status-message full"></div>
+        </div>
+        <div class="filters"><div><label for="otherMonth">MONTH</label><select id="otherMonth"></select></div><div><label for="otherYear">YEAR</label><select id="otherYear"></select></div></div>
+        <div class="stats-grid"><article class="stat-card"><span>TOTAL OTHER EXPENSES</span><strong id="otherTotal">₹0.00</strong></article><article class="stat-card"><span>ENTRIES</span><strong id="otherCount">0</strong></article></div>
+        <div class="table-wrap grocery-table"><table><thead><tr><th>DATE</th><th>HEAD / DETAILS</th><th>AMOUNT</th></tr></thead><tbody id="otherRecords"><tr><td colspan="3" class="empty">No other expenses for this month.</td></tr></tbody></table></div>
+      </section>
+    </main>
+    <footer>AKASH FINEX VOICE AI · AFV AI <span>•</span> SPEAK YOUR EXPENSES. LET INTELLIGENCE TRACK THEM.</footer>
+  </div>
+  <div id="rateModal" class="modal" hidden><div class="modal-card"><button id="closeModal" class="modal-close" aria-label="Close">×</button><p class="eyebrow">SETTINGS</p><h2>Milk price</h2><label for="newRate">RATE PER LITRE (₹)</label><input id="newRate" type="number" min="0.01" step="0.01" placeholder="e.g. 60"><label for="effectiveDate">EFFECTIVE FROM</label><input id="effectiveDate" type="date"><p class="modal-note">Existing entries keep their saved amounts. The new rate applies from the effective date.</p><button id="saveRateBtn" class="primary-btn">SAVE RATE</button><div id="rateStatus" class="status-message"></div></div></div>
+  <script src="script.js"></script>
+</body></html>

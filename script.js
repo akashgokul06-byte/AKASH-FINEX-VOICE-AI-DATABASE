@@ -9,18 +9,18 @@ function api(params){return new Promise((resolve,reject)=>{if(!API_URL.startsWit
 function parseQuantity(text){
  const s=String(text).toLowerCase().replace(/,/g,'.').replace(/litres?|liters?|லிட்டர்|லிட்டர்கள்/g,' ').trim();
  const phrases=[
-  [/\\b(one|1)\\s+and\\s+(?:a\\s+)?half\\b|\\b(one|1)\\s+half\\b|ஒன்றரை/,1.5],
-  [/\\b(one|1)\\s+and\\s+(?:a\\s+)?quarter\\b|\\b(one|1)\\s+quarter\\b|ஒன்றே கால்/,1.25],
-  [/\\b(one|1)\\s+and\\s+(?:three\\s+quarters|three\\s+quarter)\\b|ஒன்றே முக்கால்/,1.75],
-  [/\\bone\\s+point\\s+five\\b|\\b1\\s+point\\s+5\\b/,1.5],
-  [/\\bone\\s+point\\s+two\\s+five\\b|\\b1\\s+point\\s+25\\b/,1.25],
-  [/\\bone\\s+point\\s+seven\\s+five\\b|\\b1\\s+point\\s+75\\b/,1.75],
-  [/\\bhalf\\b|அரை/,0.5]
+  [/\b(one|1)\s+and\s+(?:a\s+)?half\b|\b(one|1)\s+half\b|ஒன்றரை/,1.5],
+  [/\b(one|1)\s+and\s+(?:a\s+)?quarter\b|\b(one|1)\s+quarter\b|ஒன்றே கால்/,1.25],
+  [/\b(one|1)\s+and\s+(?:three\s+quarters|three\s+quarter)\b|ஒன்றே முக்கால்/,1.75],
+  [/\bone\s+point\s+five\b|\b1\s+point\s+5\b/,1.5],
+  [/\bone\s+point\s+two\s+five\b|\b1\s+point\s+25\b/,1.25],
+  [/\bone\s+point\s+seven\s+five\b|\b1\s+point\s+75\b/,1.75],
+  [/\bhalf\b|அரை/,0.5]
  ];
  for(const [re,n] of phrases)if(re.test(s))return n;
- const digit=s.match(/(?:^|\\s)(\\d+(?:\\.\\d+)?)(?=\\s|$)/);
+ const digit=s.match(/(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)/);
  if(digit){const n=Number(digit[1]);return n>0&&n<=100?n:null;}
- const words=[[/\\bone\\b|ஒன்று|ஒரு/,1],[/\\btwo\\b|இரண்டு/,2],[/\\bthree\\b|மூன்று/,3],[/\\bfour\\b|நான்கு/,4]];
+ const words=[[/\bone\b|ஒன்று|ஒரு/,1],[/\btwo\b|இரண்டு/,2],[/\bthree\b|மூன்று/,3],[/\bfour\b|நான்கு/,4]];
  for(const [re,n] of words)if(re.test(s))return n;
  return null;
 }

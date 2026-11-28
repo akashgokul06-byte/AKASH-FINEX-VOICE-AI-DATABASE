@@ -135,6 +135,49 @@ async function loadMonth(){
  $('recordsBody').innerHTML=entries.length?entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td>${(Number(x.quantity)||0).toFixed(2)} L</td><td>₹${(Number(x.amount)||0).toFixed(2)}</td><td><button class="row-delete" aria-label="Delete milk entry" title="Delete entry" data-delete-type="milk" data-row-index="${x.rowIndex}" data-delete-month="${month}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></td></tr>`).join(''):'<tr><td colspan="3" class="empty">No entries for this month.</td></tr>';
  }catch(e){$('recordsBody').innerHTML=`<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`}
 }
+
+function updateManualFields(){
+ const type=$('manualType').value;
+ document.querySelectorAll('.manual-milk-field').forEach(e=>e.hidden=type!=='milk');
+ document.querySelectorAll('.manual-grocery-field').forEach(e=>e.hidden=type!=='grocery');
+ document.querySelectorAll('.manual-other-field').forEach(e=>e.hidden=type!=='other');
+ document.querySelectorAll('.manual-amount-field').forEach(e=>e.hidden=type==='milk');
+}
+$('manualType').addEventListener('change',updateManualFields);
+$('manualDate').value=localISO();
+updateManualFields();
+$('manualSaveBtn').addEventListener('click',async()=>{
+ const type=$('manualType').value,date=$('manualDate').value,btn=$('manualSaveBtn'),status=$('manualStatus');
+ if(!date){status.textContent='Select a date.';status.classList.add('error');return;}
+ btn.disabled=true;status.classList.remove('error');status.textContent='Saving…';
+ try{
+  if(type==='milk'){
+   const quantity=Number($('manualQuantity').value);
+   if(!(quantity>0))throw new Error('Enter a valid milk quantity in litres.');
+   await api({action:'save',date,quantity:String(quantity)});
+   $('manualQuantity').value='';
+  }else if(type==='grocery'){
+   const category=$('manualCategory').value,item=$('manualItem').value.trim(),amount=Number($('manualAmount').value);
+   if(!item||!(amount>0))throw new Error('Enter an item and a valid amount.');
+   await api({action:'saveExpense',date,category,item,amount:String(amount),notes:''});
+   $('manualItem').value='';$('manualAmount').value='';
+  }else{
+   const head=$('manualHead').value.trim(),subhead=$('manualSubhead').value.trim(),description=$('manualDescription').value.trim(),amount=Number($('manualAmount').value);
+   if(!head||!(amount>0))throw new Error('Enter an expense head and a valid amount.');
+   let setup=await api({action:'otherSetup'}),h=(setup.heads||[]).find(x=>x.name.toLowerCase()===head.toLowerCase());
+   if(!h){await api({action:'addOtherHead',name:head});}
+   if(subhead){setup=await api({action:'otherSetup'});h=(setup.heads||[]).find(x=>x.name.toLowerCase()===head.toLowerCase());if(!((h?.subheads||[]).some(x=>(typeof x==='string'?x:x.name).toLowerCase()===subhead.toLowerCase())))await api({action:'addOtherSubhead',head,name:subhead});}
+   await api({action:'saveOtherExpense',date,head,subhead,subsubhead:'',description,amount:String(amount)});
+   $('manualHead').value='';$('manualSubhead').value='';$('manualDescription').value='';$('manualAmount').value='';
+  }
+  status.textContent='Entry saved successfully.';
+  if(type==='milk'){ $('monthSelect').value=String(Number(date.slice(5,7)));$('yearSelect').value=date.slice(0,4);if(!$('yearSelect').querySelector(`option[value="${date.slice(0,4)}"]`))$('yearSelect').insertAdjacentHTML('beforeend',`<option value="${date.slice(0,4)}">${date.slice(0,4)}</option>`);loadMonth();}
+  if(type==='grocery')loadGrocery();
+  if(type==='other')loadOtherExpenses();
+ }catch(e){status.textContent=e.message;status.classList.add('error');}
+ finally{btn.disabled=false;}
+});
+
 function formatDate(s){const [y,m,d]=s.split('-');return `${d}-${m}-${y}`}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));['voice','data','grocery','other','reports'].forEach(t=>$(t+'Panel').hidden=b.dataset.tab!==t);if(b.dataset.tab==='data')loadMonth();if(b.dataset.tab==='grocery')loadGrocery();if(b.dataset.tab==='other'){loadOtherHeads();loadOtherExpenses()}}));$('monthSelect').addEventListener('change',loadMonth);$('yearSelect').addEventListener('change',loadMonth);$('refreshBtn').addEventListener('click',loadMonth);

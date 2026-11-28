@@ -368,7 +368,8 @@ initGrocerySpeech();
 
 
 // PDF report centre
-$('reportMainCategory')?.addEventListener('change',updateExpenseFilterOptions);$('reportSubcategory')?.addEventListener('change',updateExpenseFilterOptions);\n$('reportType').addEventListener('change',()=>{
+$('reportMainCategory')?.addEventListener('change',updateExpenseFilterOptions);$('reportSubcategory')?.addEventListener('change',updateExpenseFilterOptions);
+$('reportType').addEventListener('change',()=>{
   $('reportFilterField').hidden=$('reportType').value!=='filtered';$('reportTreeFilters').hidden=$('reportType').value!=='filtered';
   $('reportMonth').disabled=$('reportType').value==='annual';
 });

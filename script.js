@@ -41,7 +41,8 @@ function extractSpokenDate(text){
 }
 let commonDrafts=[];
 function splitVoiceSegments(text){
-  return text.split(/[.;\n]+/).map(x=>x.trim()).filter(Boolean);
+  // Keep decimal quantities such as 1.25 intact while splitting spoken entries.
+  return text.split(/(?<!\d)\.(?!\d)|[;\n]+/).map(x=>x.trim()).filter(Boolean);
 }
 function amountFrom(text){
   const m=text.match(/(?:₹|rs\.?|rupees?|ரூபாய்)\s*(\d+(?:[,.]\d{1,2})?)|(\d+(?:[,.]\d{1,2})?)\s*(?:rupees?|rs\.?|ரூபாய்)/i);

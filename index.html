@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f3f3f1"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><meta name="description" content="AKASH FINEX VOICE AI (AFV AI) — Speak Your Expenses. Let Intelligence Track Them.">
-  <title>AKASH FINEX VOICE AI | AFV AI</title><link rel="stylesheet" href="style.css?v=18">
+  <title>AKASH FINEX VOICE AI | AFV AI</title><link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
   <div class="app-shell">
@@ -17,6 +17,7 @@
         <div class="voice-controls"><label for="voiceLanguage">VOICE LANGUAGE</label><select id="voiceLanguage"><option value="en-IN">English (India)</option><option value="ta-IN">Tamil (தமிழ்)</option></select></div>
         <div class="recognition-card"><div class="card-label">WHAT I HEARD</div><p id="transcript" class="transcript">Example: “Milk. Today one and a half litre. Vegetable 500 rupees. Groceries 800 rupees. Travel Ooty 4000 rupees.”</p><p id="parseMessage" class="parse-message">Speak multiple expenses naturally. Check each detected entry before saving.</p></div>
         <div id="commonDrafts" class="common-drafts"></div>
+<button id="saveBtn" class="primary-btn" disabled>CONFIRM &amp; SAVE ALL <span>↗</span></button>
         <section class="manual-entry-card" aria-labelledby="manualEntryTitle">
           <div class="manual-entry-heading"><div><p class="eyebrow">MIC NOT WORKING?</p><h3 id="manualEntryTitle">Manual expense entry</h3></div><span class="manual-entry-tag">NO MIC NEEDED</span></div>
           <div class="manual-entry-grid">
@@ -33,7 +34,7 @@
           <button id="manualSaveBtn" class="primary-btn">SAVE MANUAL ENTRY <span>↗</span></button>
           <div id="manualStatus" class="status-message" role="status"></div>
         </section>
-        <button id="saveBtn" class="primary-btn" disabled>CONFIRM &amp; SAVE ALL <span>↗</span></button><button id="retryBtn" class="text-btn" hidden>Try voice entry again</button>
+        <button id="retryBtn" class="text-btn" hidden>Try voice entry again</button>
         <div id="saveStatus" class="status-message" role="status"></div>
         <div class="rate-strip"><span>Current milk rate</span><strong id="rateDisplay">Loading rate…</strong><button id="editRateBtn" class="small-link">CHANGE / HISTORY</button></div>
       </section>
@@ -118,5 +119,5 @@
       <div class="delete-actions"><button id="cancelDeleteBtn" class="outline-btn">CANCEL</button><button id="confirmDeleteBtn" class="danger-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7"/></svg> DELETE</button></div>
     </div>
   </div>
-  <script src="script.js?v=18"></script>
+  <script src="script.js?v=19"></script>
 </body></html>

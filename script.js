@@ -390,7 +390,7 @@ $('downloadReportBtn').addEventListener('click',async()=>{
     const d=await api({action:'pdfReport',reportType:type,month,year,filter,mainCategory,subcategory,subsubcategory});
     if(!d || !d.base64) throw new Error(d?.error || 'The Apps Script backend did not return PDF data.');
     // Backend returns a base64-encoded PDF. Strip optional data-URL prefix and whitespace.
-    const encoded=String(d.base64).replace(/^data:application\\/pdf;base64,/i,'').replace(/\\s/g,'');
+    const encoded=String(d.base64).replace(/^data:application\/pdf;base64,/i,'').replace(/\s/g,'');
     let binary;
     try { binary=atob(encoded); } catch (_) { throw new Error('The PDF response was not valid base64.'); }
     if(binary.length<100 || binary.slice(0,5)!=='%PDF-') throw new Error('The server response is not a valid PDF. Check the deployed Apps Script version.');

@@ -201,3 +201,20 @@ main{width:100%;min-width:0;}
 .row-edit{width:34px;height:34px;display:inline-grid;place-items:center;border:1px solid #d5d8d4;background:#eceeeb;color:#555d58;border-radius:11px;padding:0;cursor:pointer;transition:transform .15s,background .15s,border-color .15s}
 .row-edit:hover{background:#dfe2de;border-color:#bfc5bf;transform:translateY(-1px)}
 .row-edit svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* Milk edit form */
+.afv-edit-overlay{position:fixed;inset:0;z-index:9999;background:rgba(15,20,16,.48);display:grid;place-items:center;padding:18px}
+.afv-edit-card{position:relative;width:min(100%,420px);background:#fff;border:1px solid #e1e4df;border-radius:18px;padding:24px;box-shadow:0 18px 60px rgba(0,0,0,.22)}
+.afv-edit-card h2{margin:5px 0 20px;font-size:21px;color:#151a16}
+.afv-edit-close{position:absolute;right:14px;top:12px;border:0;background:#eceeeb;color:#555d58;border-radius:9px;width:32px;height:32px;font-size:22px;cursor:pointer}
+.afv-edit-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.afv-edit-fields label{display:grid;gap:7px;color:#68716a;font-size:10px;font-weight:800;letter-spacing:.7px;text-transform:uppercase}
+.afv-edit-fields input{width:100%;min-width:0;border:1px solid #d9ded8;border-radius:10px;padding:12px;color:#1a211b;font:inherit;background:#fff}
+.afv-edit-note{font-size:11px;line-height:1.55;color:#707970;margin:14px 0}
+.afv-edit-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}
+.afv-edit-actions button{border:1px solid #d5d8d4;border-radius:9px;padding:11px 14px;font-size:10px;font-weight:900;letter-spacing:.6px;cursor:pointer}
+.afv-edit-cancel{background:#eceeeb;color:#555d58}
+.afv-edit-save{background:#c5ff2e;border-color:#a6ed00!important;color:#111713}
+.afv-edit-save:disabled{opacity:.6;cursor:wait}
+.afv-edit-status{font-size:11px;color:#8b3c32;min-height:15px;margin:10px 0 0}
+@media(max-width:480px){.afv-edit-fields{grid-template-columns:1fr}}

@@ -229,3 +229,5 @@ main{width:100%;min-width:0;}
 .afv-confirm-card .afv-edit-note{font-size:12px;line-height:1.65;color:#69736b}
 .afv-confirm-delete{background:#c5ff2e!important;border:1px solid #a6ed00!important;color:#111713!important;box-shadow:0 0 12px rgba(197,255,46,.28)}
 .afv-confirm-delete:hover{background:#d6ff65!important}
+
+.rate-current-lock{display:inline-flex;align-items:center;justify-content:center;padding:5px 8px;border-radius:999px;background:#eef1ec;border:1px solid #d9ded7;color:#657064;font-size:8px;font-weight:800;letter-spacing:.08em;white-space:nowrap}

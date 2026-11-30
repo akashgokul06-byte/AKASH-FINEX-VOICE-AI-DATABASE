@@ -345,9 +345,40 @@ $('confirmDeleteBtn').addEventListener('click',async()=>{
   if(p.type==='milk')await loadMonth();else if(p.type==='grocery')await loadGrocery();else await loadOtherExpenses();
  }catch(err){$('deleteError').textContent=err.message;$('confirmDeleteBtn').disabled=false;}
 });
+function openMilkEditForm(x,year,month,row){
+ let modal=document.getElementById('milkEditModal');
+ if(!modal){
+  modal=document.createElement('div');modal.id='milkEditModal';modal.className='afv-edit-overlay';
+  modal.innerHTML='<div class="afv-edit-card" role="dialog" aria-modal="true" aria-labelledby="milkEditTitle"><button type="button" class="afv-edit-close" aria-label="Close">×</button><p class="eyebrow">UPDATE TRANSACTION</p><h2 id="milkEditTitle">Edit milk entry</h2><div class="afv-edit-fields"><label>Date<input id="milkEditDate" type="date" required></label><label>Quantity (litres)<input id="milkEditQuantity" type="number" min="0.01" max="100" step="0.01" required></label></div><p class="afv-edit-note">The amount will be recalculated using the milk rate effective on the selected date, including historical rates.</p><div class="afv-edit-actions"><button type="button" class="afv-edit-cancel">CANCEL</button><button type="button" class="afv-edit-save">SAVE CHANGES</button></div><p class="afv-edit-status" role="status"></p></div>';
+  document.body.appendChild(modal);
+  modal.querySelector('.afv-edit-close').onclick=()=>modal.remove();
+  modal.querySelector('.afv-edit-cancel').onclick=()=>modal.remove();
+ }
+ modal.dataset.year=year;modal.dataset.month=month;modal.dataset.row=row;
+ modal.querySelector('#milkEditDate').value=x.date;
+ modal.querySelector('#milkEditQuantity').value=Number(x.quantity).toFixed(2);
+ modal.querySelector('.afv-edit-status').textContent='';
+ modal.hidden=false;
+ modal.querySelector('.afv-edit-save').onclick=async()=>{
+  const date=modal.querySelector('#milkEditDate').value,quantity=modal.querySelector('#milkEditQuantity').value;
+  const status=modal.querySelector('.afv-edit-status'),save=modal.querySelector('.afv-edit-save');
+  if(!date||!(Number(quantity)>0)||Number(quantity)>100){status.textContent='Enter a valid date and quantity.';return}
+  save.disabled=true;status.textContent='Saving…';
+  try{
+   const d=await api({action:'updateMilk',year:String(year),month:String(month),rowIndex:String(row),date:date,quantity:String(quantity)});
+   if(!d||!d.ok)throw new Error(d?.error||'Could not update this entry.');
+   modal.remove();alert(d.message||'Milk entry updated.');
+   const parts=date.split('-');$('monthSelect').value=String(Number(parts[1]));$('yearSelect').value=parts[0];
+   if(!$('yearSelect').querySelector('option[value="'+parts[0]+'"]'))$('yearSelect').insertAdjacentHTML('beforeend','<option value="'+parts[0]+'">'+parts[0]+'</option>');
+   await loadMonth();
+  }catch(e){status.textContent='Update failed: '+e.message}
+  finally{if(save.isConnected)save.disabled=false}
+ };
+}
 async function editAFVRecord(b){
 const t=b.dataset.editType,month=Number(b.dataset.editMonth||(b.dataset.editType==='other'?$('otherMonth').value:'')),year=Number(b.dataset.editYear||(b.dataset.editType==='other'?$('otherYear').value:'')),row=Number(b.dataset.rowIndex);
 const list=t==='milk'?window.__afvMilkEntries:t==='grocery'?window.__afvGroceryEntries:otherAllEntries;const x=(list||[]).find(v=>Number(v.rowIndex)===row);if(!x){alert('Record not found. Refresh and retry.');return}
+if(t==='milk'){openMilkEditForm(x,year,month,row);return}
 const ask=(label,value)=>prompt(label,value==null?'':String(value));
 const date=ask('Date (YYYY-MM-DD)',x.date);if(date===null)return;const p={action:t==='milk'?'updateMilk':t==='grocery'?'updateExpense':'updateOtherExpense',year:String(year),month:String(month),rowIndex:String(row),date:date};
 if(t==='milk'){p.quantity=ask('Quantity in litres',x.quantity);if(p.quantity===null)return;}

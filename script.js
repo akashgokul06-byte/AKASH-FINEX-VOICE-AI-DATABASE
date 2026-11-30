@@ -227,7 +227,7 @@ $('rateHistoryBody').addEventListener('click',async e=>{
  const del=e.target.closest('[data-rate-delete-date]');
  if(!del)return;
  const date=del.dataset.rateDeleteDate;
- if(!confirm('Delete the milk rate entry effective '+formatDate(date)+'? All saved milk amounts will be recalculated using the remaining rate history.'))return;
+ if(!(await confirmRateHistoryDelete(date)))return;
  del.disabled=true;
  try{const r=await api({action:'deleteRateHistory',effectiveDate:date});if(!r||!r.ok)throw new Error(r?.error||'Could not delete rate history entry.');appRate=r.rate;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';$('rateStatus').textContent=r.message||'Rate history entry deleted.';await loadRateHistory();await loadMonth()}
  catch(err){alert('Delete failed: '+err.message);del.disabled=false}

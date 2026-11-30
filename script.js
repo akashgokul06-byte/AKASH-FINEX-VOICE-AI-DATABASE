@@ -292,7 +292,7 @@ function renderOtherExpenseRows(){
  const rows=otherAllEntries.filter(x=>(!head||x.head===head)&&(!sub||x.subhead===sub)&&(!subsub||x.subsubhead===subsub));
  const total=rows.reduce((s,x)=>s+Number(x.amount||0),0);
  $('otherTotal').textContent='₹'+total.toFixed(2);$('otherCount').textContent=String(rows.length);
- $('otherRecords').innerHTML=rows.length?rows.map(x=>`<tr><td>${formatDate(x.date)}</td><td><strong>${escapeHtml(x.head)}</strong><br><small>${escapeHtml(x.subhead||'')}${x.subsubhead?' · '+escapeHtml(x.subsubhead):''}${x.description?' · '+escapeHtml(x.description):''}</small></td><td>₹${Number(x.amount).toFixed(2)}</td><td><button class="row-delete" aria-label="Delete other expense" title="Delete entry" data-delete-type="other" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No expenses match these filters.</td></tr>';
+ $('otherRecords').innerHTML=rows.length?rows.map(x=>`<tr><td>${formatDate(x.date)}</td><td><strong>${escapeHtml(x.head)}</strong><br><small>${escapeHtml(x.subhead||'')}${x.subsubhead?' · '+escapeHtml(x.subsubhead):''}${x.description?' · '+escapeHtml(x.description):''}</small></td><td>₹${Number(x.amount).toFixed(2)}</td><td><button class="row-delete" aria-label="Delete other expense" title="Delete entry" data-edit-type="other" data-row-index="${x.rowIndex}" data-delete-type="other" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No expenses match these filters.</td></tr>';
 }
 function fillExpenseFilterOptions(){
  const head=$('otherFilterHead'), report=$('reportMainCategory');
@@ -351,7 +351,7 @@ const list=t==='milk'?window.__afvMilkEntries:window.__afvGroceryEntries;const x
 const ask=(label,value)=>prompt(label,value==null?'':String(value));
 const date=ask('Date (YYYY-MM-DD)',x.date);if(date===null)return;const p={action:t==='milk'?'updateMilk':'updateExpense',year:String(year),month:String(month),rowIndex:String(row),date:date};
 if(t==='milk'){p.quantity=ask('Quantity in litres',x.quantity);if(p.quantity===null)return;}
-else{p.category=ask('Category: Vegetables, Fruits, Groceries, Household, Other',x.category);if(p.category===null)return;p.item=ask('Item',x.item);if(p.item===null)return;p.amount=ask('Amount (₹)',x.amount);if(p.amount===null)return;p.notes=ask('Notes',x.notes||'');if(p.notes===null)return;}
+else if(type==='grocery'){p.category=ask('Category: Vegetables, Fruits, Groceries, Household, Other',x.category);if(p.category===null)return;p.item=ask('Item',x.item);if(p.item===null)return;p.amount=ask('Amount (₹)',x.amount);if(p.amount===null)return;p.notes=ask('Notes',x.notes||'');if(p.notes===null)return;}else{p.head=ask('Main category',x.head);if(p.head===null)return;p.subhead=ask('Subcategory',x.subhead||'');if(p.subhead===null)return;p.subsubhead=ask('Sub-subcategory',x.subsubhead||'');if(p.subsubhead===null)return;p.description=ask('Description',x.description||'');if(p.description===null)return;p.amount=ask('Amount (₹)',x.amount);if(p.amount===null)return;}
 try{const z=await api(p);alert(z.message||'Updated.');if(t==='milk')await loadMonth();else await loadGrocery();}catch(e){alert('Update failed: '+e.message)}
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit-type]');if(b)editAFVRecord(b)});

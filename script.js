@@ -198,7 +198,7 @@ $('saveExpenseBtn').addEventListener('click',async()=>{const date=$('expenseDate
 async function loadRateHistory(){
  $('rateHistoryBody').innerHTML='<tr><td colspan="4" class="empty">Loading rate history…</td></tr>';
  try{const d=await api({action:'rateHistory'});const rows=d.entries||[];
- $('rateHistoryBody').innerHTML=rows.length?rows.map(x=>`<tr><td>${formatDate(x.effectiveDate)}</td><td>₹${Number(x.rate).toFixed(2)}</td><td>${x.endDate?formatDate(x.endDate):'Current'}</td><td>${x.days===null?'—':x.days+' days'}</td><td><button class="row-edit rate-history-edit" type="button" title="Edit this rate" aria-label="Edit rate effective ${x.effectiveDate}" data-rate-edit-date="${x.effectiveDate}" data-rate-edit-value="${Number(x.rate)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button></td></tr>`).join(''):'<tr><td colspan="5" class="empty">No rate changes recorded yet.</td></tr>';
+ $('rateHistoryBody').innerHTML=rows.length?rows.map(x=>`<tr><td>${formatDate(x.effectiveDate)}</td><td>₹${Number(x.rate).toFixed(2)}</td><td>${x.endDate?formatDate(x.endDate):'Current'}</td><td>${x.days===null?'—':x.days+' days'}</td><td><span class="row-actions"><button class="row-edit rate-history-edit" type="button" title="Edit this rate" aria-label="Edit rate effective ${x.effectiveDate}" data-rate-edit-date="${x.effectiveDate}" data-rate-edit-value="${Number(x.rate)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="row-delete rate-history-delete" type="button" title="Delete this rate" aria-label="Delete rate effective ${x.effectiveDate}" data-rate-delete-date="${x.effectiveDate}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></span></td></tr>`).join(''):'<tr><td colspan="5" class="empty">No rate changes recorded yet.</td></tr>';
  }catch(e){$('rateHistoryBody').innerHTML=`<tr><td colspan="4" class="empty">${escapeHtml(e.message)}</td></tr>`}
 }
 function openRateHistoryEdit(oldDate,oldRate){
@@ -221,7 +221,17 @@ function openRateHistoryEdit(oldDate,oldRate){
   finally{if(btn.isConnected)btn.disabled=false}
  };
 }
-$('rateHistoryBody').addEventListener('click',e=>{const b=e.target.closest('[data-rate-edit-date]');if(b)openRateHistoryEdit(b.dataset.rateEditDate,Number(b.dataset.rateEditValue))});
+$('rateHistoryBody').addEventListener('click',async e=>{
+ const edit=e.target.closest('[data-rate-edit-date]');
+ if(edit){openRateHistoryEdit(edit.dataset.rateEditDate,Number(edit.dataset.rateEditValue));return}
+ const del=e.target.closest('[data-rate-delete-date]');
+ if(!del)return;
+ const date=del.dataset.rateDeleteDate;
+ if(!confirm('Delete the milk rate entry effective '+formatDate(date)+'? All saved milk amounts will be recalculated using the remaining rate history.'))return;
+ del.disabled=true;
+ try{const r=await api({action:'deleteRateHistory',effectiveDate:date});if(!r||!r.ok)throw new Error(r?.error||'Could not delete rate history entry.');appRate=r.rate;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';$('rateStatus').textContent=r.message||'Rate history entry deleted.';await loadRateHistory();await loadMonth()}
+ catch(err){alert('Delete failed: '+err.message);del.disabled=false}
+});
 $('editRateBtn').addEventListener('click',()=>{$('newRate').value=appRate;$('effectiveDate').value=localISO();$('rateModal').hidden=false;loadRateHistory()});$('closeModal').addEventListener('click',()=>$('rateModal').hidden=true);$('saveRateBtn').addEventListener('click',async()=>{const rate=Number($('newRate').value),effectiveDate=$('effectiveDate').value;if(!(rate>0)||!effectiveDate){$('rateStatus').textContent='Enter a valid rate and effective date.';return}try{const r=await api({action:'rate',rate:String(rate),effectiveDate});appRate=r.rate;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';$('rateStatus').textContent='Rate updated successfully.';await loadRateHistory();await loadMonth();setTimeout(()=>$('rateModal').hidden=true,1200)}catch(e){$('rateStatus').textContent=e.message}});
 // Optional date label: this element is not present in every layout. Never let it stop app startup.
 if($('todayDate')) $('todayDate').textContent=new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});

@@ -198,10 +198,31 @@ $('saveExpenseBtn').addEventListener('click',async()=>{const date=$('expenseDate
 async function loadRateHistory(){
  $('rateHistoryBody').innerHTML='<tr><td colspan="4" class="empty">Loading rate history…</td></tr>';
  try{const d=await api({action:'rateHistory'});const rows=d.entries||[];
- $('rateHistoryBody').innerHTML=rows.length?rows.map(x=>`<tr><td>${formatDate(x.effectiveDate)}</td><td>₹${Number(x.rate).toFixed(2)}</td><td>${x.endDate?formatDate(x.endDate):'Current'}</td><td>${x.days===null?'—':x.days+' days'}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">No rate changes recorded yet.</td></tr>';
+ $('rateHistoryBody').innerHTML=rows.length?rows.map(x=>`<tr><td>${formatDate(x.effectiveDate)}</td><td>₹${Number(x.rate).toFixed(2)}</td><td>${x.endDate?formatDate(x.endDate):'Current'}</td><td>${x.days===null?'—':x.days+' days'}</td><td><button class="row-edit rate-history-edit" type="button" title="Edit this rate" aria-label="Edit rate effective ${x.effectiveDate}" data-rate-edit-date="${x.effectiveDate}" data-rate-edit-value="${Number(x.rate)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button></td></tr>`).join(''):'<tr><td colspan="5" class="empty">No rate changes recorded yet.</td></tr>';
  }catch(e){$('rateHistoryBody').innerHTML=`<tr><td colspan="4" class="empty">${escapeHtml(e.message)}</td></tr>`}
 }
-$('editRateBtn').addEventListener('click',()=>{$('newRate').value=appRate;$('effectiveDate').value=localISO();$('rateModal').hidden=false;loadRateHistory()});$('closeModal').addEventListener('click',()=>$('rateModal').hidden=true);$('saveRateBtn').addEventListener('click',async()=>{const rate=Number($('newRate').value),effectiveDate=$('effectiveDate').value;if(!(rate>0)||!effectiveDate){$('rateStatus').textContent='Enter a valid rate and effective date.';return}try{const r=await api({action:'rate',rate:String(rate),effectiveDate});appRate=r.rate;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';$('rateStatus').textContent='Rate updated successfully.';await loadRateHistory();setTimeout(()=>$('rateModal').hidden=true,1200)}catch(e){$('rateStatus').textContent=e.message}});
+function openRateHistoryEdit(oldDate,oldRate){
+ let m=document.getElementById('rateHistoryEditModal');
+ if(!m){
+  m=document.createElement('div');m.id='rateHistoryEditModal';m.className='afv-edit-overlay';
+  m.innerHTML='<div class="afv-edit-card" role="dialog" aria-modal="true" aria-labelledby="rateHistoryEditTitle"><button type="button" class="afv-edit-close" aria-label="Close">×</button><p class="eyebrow">RATE HISTORY</p><h2 id="rateHistoryEditTitle">Edit milk rate</h2><div class="afv-edit-fields"><label>Effective from<input id="historyEditDate" type="date" required></label><label>Rate per litre (₹)<input id="historyEditRate" type="number" min="0.01" step="0.01" required></label></div><p class="afv-edit-note">Saving recalculates all saved milk entries according to the corrected effective-date rate history. This may change previous daily and monthly totals.</p><div class="afv-edit-actions"><button type="button" class="afv-edit-cancel">CANCEL</button><button type="button" class="afv-edit-save">SAVE RATE</button></div><p class="afv-edit-status" role="status"></p></div>';
+  document.body.appendChild(m);
+  m.querySelector('.afv-edit-close').onclick=()=>m.remove();
+  m.querySelector('.afv-edit-cancel').onclick=()=>m.remove();
+ }
+ m.dataset.oldDate=oldDate;m.querySelector('#historyEditDate').value=oldDate;m.querySelector('#historyEditRate').value=oldRate;m.querySelector('.afv-edit-status').textContent='';
+ m.hidden=false;
+ m.querySelector('.afv-edit-save').onclick=async()=>{
+  const effectiveDate=m.querySelector('#historyEditDate').value,rate=Number(m.querySelector('#historyEditRate').value),status=m.querySelector('.afv-edit-status'),btn=m.querySelector('.afv-edit-save');
+  if(!effectiveDate||!(rate>0)){status.textContent='Enter a valid effective date and rate.';return}
+  btn.disabled=true;status.textContent='Updating rate history and recalculating entries…';
+  try{const r=await api({action:'editRateHistory',oldEffectiveDate:m.dataset.oldDate,effectiveDate,rate:String(rate)});appRate=r.rate;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';$('rateStatus').textContent=r.message||'Rate history updated.';m.remove();await loadRateHistory();await loadMonth();}
+  catch(e){status.textContent='Update failed: '+e.message}
+  finally{if(btn.isConnected)btn.disabled=false}
+ };
+}
+$('rateHistoryBody').addEventListener('click',e=>{const b=e.target.closest('[data-rate-edit-date]');if(b)openRateHistoryEdit(b.dataset.rateEditDate,Number(b.dataset.rateEditValue))});
+$('editRateBtn').addEventListener('click',()=>{$('newRate').value=appRate;$('effectiveDate').value=localISO();$('rateModal').hidden=false;loadRateHistory()});$('closeModal').addEventListener('click',()=>$('rateModal').hidden=true);$('saveRateBtn').addEventListener('click',async()=>{const rate=Number($('newRate').value),effectiveDate=$('effectiveDate').value;if(!(rate>0)||!effectiveDate){$('rateStatus').textContent='Enter a valid rate and effective date.';return}try{const r=await api({action:'rate',rate:String(rate),effectiveDate});appRate=r.rate;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';$('rateStatus').textContent='Rate updated successfully.';await loadRateHistory();await loadMonth();setTimeout(()=>$('rateModal').hidden=true,1200)}catch(e){$('rateStatus').textContent=e.message}});
 // Optional date label: this element is not present in every layout. Never let it stop app startup.
 if($('todayDate')) $('todayDate').textContent=new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
 $('effectiveDate').value=localISO();$('expenseDate').value=localISO();$('otherDate').value=localISO();

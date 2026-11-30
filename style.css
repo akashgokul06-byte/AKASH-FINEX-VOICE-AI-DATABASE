@@ -218,3 +218,8 @@ main{width:100%;min-width:0;}
 .afv-edit-save:disabled{opacity:.6;cursor:wait}
 .afv-edit-status{font-size:11px;color:#8b3c32;min-height:15px;margin:10px 0 0}
 @media(max-width:480px){.afv-edit-fields{grid-template-columns:1fr}}
+
+/* Rate history delete must match the app's neon-lime delete action */
+.rate-history-delete.row-delete{width:34px!important;height:34px!important;min-width:34px!important;display:inline-grid!important;place-items:center!important;padding:0!important;border:1px solid #a6ed00!important;border-radius:11px!important;background:#c5ff2e!important;color:#111713!important;box-shadow:0 0 12px rgba(197,255,46,.38)!important}
+.rate-history-delete.row-delete:hover{background:#d6ff65!important;border-color:#8fd000!important;box-shadow:0 0 17px rgba(197,255,46,.58)!important;transform:translateY(-1px)}
+.rate-history-delete.row-delete svg{width:17px!important;height:17px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important}

@@ -223,3 +223,9 @@ main{width:100%;min-width:0;}
 .rate-history-delete.row-delete{width:34px!important;height:34px!important;min-width:34px!important;display:inline-grid!important;place-items:center!important;padding:0!important;border:1px solid #a6ed00!important;border-radius:11px!important;background:#c5ff2e!important;color:#111713!important;box-shadow:0 0 12px rgba(197,255,46,.38)!important}
 .rate-history-delete.row-delete:hover{background:#d6ff65!important;border-color:#8fd000!important;box-shadow:0 0 17px rgba(197,255,46,.58)!important;transform:translateY(-1px)}
 .rate-history-delete.row-delete svg{width:17px!important;height:17px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+
+/* AFV-styled rate deletion confirmation */
+.afv-confirm-overlay{z-index:10050}
+.afv-confirm-card .afv-edit-note{font-size:12px;line-height:1.65;color:#69736b}
+.afv-confirm-delete{background:#c5ff2e!important;border:1px solid #a6ed00!important;color:#111713!important;box-shadow:0 0 12px rgba(197,255,46,.28)}
+.afv-confirm-delete:hover{background:#d6ff65!important}

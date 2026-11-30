@@ -221,6 +221,20 @@ function openRateHistoryEdit(oldDate,oldRate){
   finally{if(btn.isConnected)btn.disabled=false}
  };
 }
+function confirmRateHistoryDelete(date){
+ return new Promise(resolve=>{
+  const overlay=document.createElement('div');
+  overlay.className='afv-edit-overlay afv-confirm-overlay';
+  overlay.innerHTML='<div class="afv-edit-card afv-confirm-card" role="dialog" aria-modal="true" aria-labelledby="rateDeleteTitle"><button type="button" class="afv-edit-close" aria-label="Close">×</button><p class="eyebrow">CONFIRM ACTION</p><h2 id="rateDeleteTitle">Delete milk rate?</h2><p class="afv-edit-note">Delete the rate effective <strong>'+escapeHtml(formatDate(date))+'</strong>? All saved milk amounts will be recalculated using the remaining rate history.</p><div class="afv-edit-actions"><button type="button" class="afv-edit-cancel">CANCEL</button><button type="button" class="afv-confirm-delete">DELETE RATE</button></div></div>';
+  document.body.appendChild(overlay);
+  let finished=false;
+  const finish=value=>{if(finished)return;finished=true;overlay.remove();resolve(value)};
+  overlay.querySelector('.afv-edit-close').onclick=()=>finish(false);
+  overlay.querySelector('.afv-edit-cancel').onclick=()=>finish(false);
+  overlay.querySelector('.afv-confirm-delete').onclick=()=>finish(true);
+  overlay.addEventListener('click',e=>{if(e.target===overlay)finish(false)});
+ });
+}
 $('rateHistoryBody').addEventListener('click',async e=>{
  const edit=e.target.closest('[data-rate-edit-date]');
  if(edit){openRateHistoryEdit(edit.dataset.rateEditDate,Number(edit.dataset.rateEditValue));return}
@@ -230,7 +244,7 @@ $('rateHistoryBody').addEventListener('click',async e=>{
  if(!(await confirmRateHistoryDelete(date)))return;
  del.disabled=true;
  try{const r=await api({action:'deleteRateHistory',effectiveDate:date});if(!r||!r.ok)throw new Error(r?.error||'Could not delete rate history entry.');appRate=r.rate;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';$('rateStatus').textContent=r.message||'Rate history entry deleted.';await loadRateHistory();await loadMonth()}
- catch(err){alert('Delete failed: '+err.message);del.disabled=false}
+ catch(err){$('rateStatus').textContent='Delete failed: '+err.message;del.disabled=false}
 });
 $('editRateBtn').addEventListener('click',()=>{$('newRate').value=appRate;$('effectiveDate').value=localISO();$('rateModal').hidden=false;loadRateHistory()});$('closeModal').addEventListener('click',()=>$('rateModal').hidden=true);$('saveRateBtn').addEventListener('click',async()=>{const rate=Number($('newRate').value),effectiveDate=$('effectiveDate').value;if(!(rate>0)||!effectiveDate){$('rateStatus').textContent='Enter a valid rate and effective date.';return}try{const r=await api({action:'rate',rate:String(rate),effectiveDate});appRate=r.rate;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';$('rateStatus').textContent='Rate updated successfully.';await loadRateHistory();await loadMonth();setTimeout(()=>$('rateModal').hidden=true,1200)}catch(e){$('rateStatus').textContent=e.message}});
 // Optional date label: this element is not present in every layout. Never let it stop app startup.

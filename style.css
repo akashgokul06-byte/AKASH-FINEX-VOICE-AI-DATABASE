@@ -549,3 +549,5 @@ input::placeholder,textarea::placeholder{
  .table-wrap td{font-size:14px!important;padding:14px 5px!important}
  .table-wrap td .row-edit,.table-wrap td .row-delete{width:36px!important;height:36px!important}
 }
+
+.load-error-detail{display:inline-block;margin-top:10px;font-size:13px!important;font-weight:650!important;color:#a4493d!important;overflow-wrap:anywhere;line-height:1.5!important}.empty .text-btn{margin:14px auto 0;font-size:13px!important;text-decoration:underline}

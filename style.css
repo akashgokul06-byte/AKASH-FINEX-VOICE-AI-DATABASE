@@ -551,3 +551,6 @@ input::placeholder,textarea::placeholder{
 }
 
 .load-error-detail{display:inline-block;margin-top:10px;font-size:13px!important;font-weight:650!important;color:#a4493d!important;overflow-wrap:anywhere;line-height:1.5!important}.empty .text-btn{margin:14px auto 0;font-size:13px!important;text-decoration:underline}
+
+/* AFV V44: unify filter stacking and accessible sizing */
+.afv-control-wrap{z-index:6!important}.afv-control-wrap:has(.afv-control-menu:not([hidden])),.afv-control-wrap:has(.afv-date-panel:not([hidden])){z-index:20000!important}.afv-control-menu,.afv-date-panel{z-index:20001!important}.afv-control-trigger{font-size:22px!important;min-height:66px!important}.afv-control-option{font-size:21px!important;min-height:62px!important}@media(max-width:600px){.afv-control-trigger{font-size:22px!important;min-height:68px!important}.afv-control-option{font-size:21px!important;min-height:64px!important}}

@@ -390,6 +390,12 @@ $('confirmDeleteBtn').addEventListener('click',async()=>{
   if(p.type==='milk')await loadMonth();else if(p.type==='grocery')await loadGrocery();else await loadOtherExpenses();
  }catch(err){$('deleteError').textContent=err.message;$('confirmDeleteBtn').disabled=false;}
 });
+function showAFVToast(message,error=false){
+ let toast=document.getElementById('afvToast');
+ if(!toast){toast=document.createElement('div');toast.id='afvToast';toast.className='afv-toast';toast.setAttribute('role','status');document.body.appendChild(toast);}
+ toast.textContent=message;toast.classList.toggle('is-error',error);toast.classList.add('is-visible');
+ clearTimeout(window.__afvToastTimer);window.__afvToastTimer=setTimeout(()=>toast.classList.remove('is-visible'),2800);
+}
 function openMilkEditForm(x,year,month,row){
  let modal=document.getElementById('milkEditModal');
  if(!modal){
@@ -412,7 +418,7 @@ function openMilkEditForm(x,year,month,row){
   try{
    const d=await api({action:'updateMilk',year:String(year),month:String(month),rowIndex:String(row),date:date,quantity:String(quantity)});
    if(!d||!d.ok)throw new Error(d?.error||'Could not update this entry.');
-   modal.remove();alert(d.message||'Milk entry updated.');
+   modal.remove();showAFVToast(d.message||'Milk entry updated.');
    const parts=date.split('-');$('monthSelect').value=String(Number(parts[1]));$('yearSelect').value=parts[0];
    if(!$('yearSelect').querySelector('option[value="'+parts[0]+'"]'))$('yearSelect').insertAdjacentHTML('beforeend','<option value="'+parts[0]+'">'+parts[0]+'</option>');
    await loadMonth();

@@ -38,6 +38,11 @@ function afvInvalidations(action){
  if(['addOtherHead','addOtherSubhead','addOtherSubsubhead'].includes(action))return ['otherSetup'];
  return [];
 }
+function afvSetSyncStatus(label,state=''){
+ const el=$('afvSyncStatus');if(!el)return;el.className='afv-sync-status'+(state?' '+state:'');const span=el.querySelector('span');if(span)span.textContent=label;
+}
+window.addEventListener('online',()=>afvSetSyncStatus('SYNCING','is-syncing'));
+window.addEventListener('offline',()=>afvSetSyncStatus('OFFLINE · LOCAL DATA','is-offline'));
 function apiNetwork(params){
  const key=JSON.stringify(params);
  if(afvInFlight.has(key))return afvInFlight.get(key);
@@ -59,13 +64,15 @@ async function api(params){
  if(readActions.includes(params.action)){
   const cached=await afvCacheGet(params);
   if(cached){
+   afvSetSyncStatus(navigator.onLine?'LOCAL DATA · SYNCING':'OFFLINE · LOCAL DATA',navigator.onLine?'is-syncing':'is-offline');
    apiNetwork(params).then(async fresh=>{
-    await afvCachePut(params,fresh);
+    await afvCachePut(params,fresh);afvSetSyncStatus('SYNCED WITH SHEETS');
     window.dispatchEvent(new CustomEvent('afv:cache-updated',{detail:{action:params.action,params,data:fresh}}));
-   }).catch(()=>{});
+   }).catch(()=>afvSetSyncStatus('OFFLINE · LOCAL DATA','is-offline'));
    return cached;
   }
-  const fresh=await apiNetwork(params);await afvCachePut(params,fresh);return fresh;
+  afvSetSyncStatus(navigator.onLine?'CONNECTING TO SHEETS':'OFFLINE','is-syncing');
+  const fresh=await apiNetwork(params);await afvCachePut(params,fresh);afvSetSyncStatus('SYNCED WITH SHEETS');return fresh;
  }
  const result=await apiNetwork(params);
  const invalidations=afvInvalidations(params.action);

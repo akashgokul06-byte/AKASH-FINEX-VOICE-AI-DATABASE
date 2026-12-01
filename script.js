@@ -139,14 +139,16 @@ function buildThemedFilter(id,title){
  select.addEventListener('change',sync);
  select._afvRebuild=rebuild;
 }
-function buildThemedDateFilters(){buildThemedFilter('monthSelect','Month');buildThemedFilter('yearSelect','Year')}
+function buildThemedDateFilters(){
+ ['monthSelect','yearSelect','groceryMonth','groceryYear','otherMonth','otherYear','reportMonth','reportYear'].forEach(id=>buildThemedFilter(id,id.toLowerCase().includes('month')?'Month':'Year'));
+}
 function setupFilters(init){
  const now=new Date(),month=Number(init.currentMonth)||now.getMonth()+1,year=Number(init.currentYear)||now.getFullYear();
  const years=[...(init.years||[]).map(String)];if(!years.includes(String(year)))years.unshift(String(year));if(!years.length)years.push(String(year));availableYears=years;
  const monthOptions=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join(''),yearOptions=years.map(y=>`<option value="${y}">${y}</option>`).join('');
  ['monthSelect','groceryMonth','otherMonth'].forEach(id=>{$(id).innerHTML=monthOptions;$(id).value=String(month)});
  ['yearSelect','groceryYear','otherYear'].forEach(id=>{$(id).innerHTML=yearOptions;$(id).value=String(year)});
- buildThemedDateFilters();['monthSelect','yearSelect'].forEach(id=>$(id)?._afvRebuild?.());
+ buildThemedDateFilters();['monthSelect','yearSelect','groceryMonth','groceryYear','otherMonth','otherYear','reportMonth','reportYear'].forEach(id=>$(id)?._afvRebuild?.());
 }
 async function loadMonth(){
  let month=Number($('monthSelect').value),year=Number($('yearSelect').value);const now=new Date();

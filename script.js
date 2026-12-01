@@ -205,7 +205,7 @@ $('saveBtn').addEventListener('click',async()=>{
 });
 function setupFilters(init){
  const now=new Date(),month=Number(init.currentMonth)||now.getMonth()+1,year=Number(init.currentYear)||now.getFullYear();
- const years=[...(init.years||[]).map(String)];if(!years.includes(String(year)))years.unshift(String(year));if(!years.length)years.push(String(year));availableYears=years;
+ const years=[...(init.years||[]).map(String)];if(!years.includes(String(year)))years.unshift(String(year));if(!years.length)years.push(String(year));availableYears=years;const ay=$('analyticsYear');if(ay){ay.innerHTML=years.map(y=>'<option value="'+y+'">'+y+'</option>').join('');ay.value=String(year);$('analyticsMonth').value=String(month);}
  const monthOptions=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join(''),yearOptions=years.map(y=>`<option value="${y}">${y}</option>`).join('');
  ['monthSelect','groceryMonth','otherMonth'].forEach(id=>{$(id).innerHTML=monthOptions;$(id).value=String(month)});
  ['yearSelect','groceryYear','otherYear'].forEach(id=>{$(id).innerHTML=yearOptions;$(id).value=String(year)});
@@ -619,6 +619,37 @@ $('downloadReportBtn').addEventListener('click',async()=>{
   finally{btn.disabled=false;}
 });
 
+
+/* ADVANCED MONTHLY ANALYTICS */
+var afvAnalyticsRows=[];
+function renderAFVAnalytics(){
+ const type=$('analyticsType').value,cat=$('analyticsCategory').value,q=$('analyticsSearch').value.trim().toLowerCase();
+ const rows=afvAnalyticsRows.filter(r=>(type==='all'||r.type===type)&&(!cat||r.category===cat)&&(!q||(r.category+' '+r.details+' '+r.type).toLowerCase().includes(q)));
+ const total=rows.reduce((n,r)=>n+r.amount,0);
+ $('analyticsTotal').textContent='₹'+total.toFixed(2);$('analyticsCount').textContent=String(rows.length);$('analyticsAverage').textContent='₹'+(rows.length?total/rows.length:0).toFixed(2);$('analyticsResultCount').textContent=rows.length+' RECORDS';
+ $('analyticsRecords').innerHTML=rows.length?rows.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>'<tr><td>'+formatDate(r.date)+'</td><td>'+escapeHtml(r.type.toUpperCase()+' / '+r.category)+'</td><td>'+escapeHtml(r.details||'—')+'</td><td>₹'+r.amount.toFixed(2)+'</td></tr>').join(''):'<tr><td colspan="4" class="empty">NO MATCHING RECORDS. CHANGE YOUR FILTERS.</td></tr>';
+ const groups={};rows.forEach(r=>groups[r.category]=(groups[r.category]||0)+r.amount);
+ const pairs=Object.entries(groups).sort((a,b)=>b[1]-a[1]).slice(0,8),max=Math.max(1,...pairs.map(x=>x[1]));
+ $('analyticsChart').innerHTML=pairs.length?pairs.map(x=>'<div class="analytics-bar-row"><div class="analytics-bar-label"><span>'+escapeHtml(x[0].toUpperCase())+'</span><strong>₹'+x[1].toFixed(2)+'</strong></div><div class="analytics-bar-track"><i style="width:'+Math.max(2,x[1]/max*100)+'%"></i></div></div>').join(''):'<p class="empty">NO DATA FOR THESE FILTERS.</p>';
+}
+async function runAFVAnalytics(){
+ const month=$('analyticsMonth').value,year=$('analyticsYear').value,btn=$('runAnalyticsBtn');btn.disabled=true;$('analyticsStatus').textContent='FETCHING SAVED RECORDS…';
+ try{
+  const results=await Promise.all([api({action:'month',month:month,year:year}),api({action:'expenses',month:month,year:year}),api({action:'otherExpenses',month:month,year:year})]);
+  const m=results[0],g=results[1],o=results[2];if(!m||!m.ok)throw new Error(m&&m.error?m.error:'MILK DATA COULD NOT BE LOADED.');
+  const rows=[];
+  (m.entries||[]).forEach(x=>rows.push({date:x.date,type:'milk',category:'MILK',details:Number(x.quantity).toFixed(2)+' LITRES',amount:Number(x.amount)||0}));
+  (g.entries||[]).forEach(x=>rows.push({date:x.date,type:'grocery',category:x.category||'GROCERY',details:[x.item,x.notes].filter(Boolean).join(' · '),amount:Number(x.amount)||0}));
+  (o.entries||[]).forEach(x=>rows.push({date:x.date,type:'other',category:x.head||'OTHER',details:[x.subhead,x.subsubhead,x.description].filter(Boolean).join(' · '),amount:Number(x.amount)||0}));
+  afvAnalyticsRows=rows;const cats=[...new Set(rows.map(x=>x.category))].sort();
+  $('analyticsCategory').innerHTML='<option value="">ALL CATEGORIES</option>'+cats.map(c=>'<option value="'+escapeHtml(c)+'">'+escapeHtml(c.toUpperCase())+'</option>').join('');
+  $('analyticsPeriod').textContent=months[Number(month)-1].toUpperCase()+' '+year;$('analyticsStatus').textContent='DATA LOADED FROM GOOGLE SHEETS. FILTERS APPLY INSTANTLY.';renderAFVAnalytics();
+ }catch(e){$('analyticsStatus').textContent='ANALYTICS ERROR: '+e.message;afvAnalyticsRows=[];renderAFVAnalytics();}
+ finally{btn.disabled=false;}
+}
+$('runAnalyticsBtn').addEventListener('click',runAFVAnalytics);
+['analyticsType','analyticsCategory'].forEach(id=>$(id).addEventListener('change',renderAFVAnalytics));
+$('analyticsSearch').addEventListener('input',renderAFVAnalytics);
 
 /* AFV AI GLOBAL THEMED CONTROLS — all selects and date fields, desktop + mobile */
 function afvBuildSelect(select){

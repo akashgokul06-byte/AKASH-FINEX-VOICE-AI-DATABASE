@@ -231,3 +231,27 @@ main{width:100%;min-width:0;}
 .afv-confirm-delete:hover{background:#d6ff65!important}
 
 .rate-current-lock{display:inline-flex;align-items:center;justify-content:center;padding:5px 8px;border-radius:999px;background:#eef1ec;border:1px solid #d9ded7;color:#657064;font-size:8px;font-weight:800;letter-spacing:.08em;white-space:nowrap}
+
+
+/* AFV AI refreshed transaction editor */
+.afv-edit-overlay{background:rgba(9,15,12,.68);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);padding:22px;z-index:10020}
+.afv-edit-card{width:min(100%,520px);padding:32px;border:1px solid rgba(197,255,46,.22);border-radius:26px;background:linear-gradient(145deg,#fff 0%,#f7faf3 100%);box-shadow:0 28px 90px rgba(0,0,0,.34);animation:afvEditIn .22s ease-out}
+.afv-edit-card:before{content:"";position:absolute;left:0;right:0;top:0;height:5px;border-radius:26px 26px 0 0;background:linear-gradient(90deg,#c5ff2e,#8ed000,#c5ff2e)}
+.afv-edit-card .eyebrow{margin:0 0 8px;color:#718064;font-size:10px;font-weight:900;letter-spacing:2px}
+.afv-edit-card h2{font-size:27px;line-height:1.2;letter-spacing:-.7px;margin:0 42px 25px 0;color:#172019}
+.afv-edit-close{right:20px;top:20px;width:38px;height:38px;border-radius:12px;background:#edf1e9;color:#374238;font-size:25px;transition:background .15s,transform .15s}
+.afv-edit-close:hover{background:#e1e9d8;transform:rotate(90deg)}
+.afv-edit-fields{grid-template-columns:1fr;gap:17px}
+.afv-edit-fields label{font-size:11px;letter-spacing:1px;color:#526052;gap:8px}
+.afv-edit-fields input,.afv-edit-fields select{min-height:54px;border:1px solid #dce4d8;border-radius:14px;padding:14px 16px;background:#fff;font-size:16px;font-weight:650;outline:none;transition:border-color .15s,box-shadow .15s}
+.afv-edit-fields input:focus,.afv-edit-fields select:focus{border-color:#a4df00;box-shadow:0 0 0 4px rgba(197,255,46,.2)}
+.afv-edit-note{font-size:13px;line-height:1.65;color:#748074;background:#f0f5e9;border:1px solid #e2ebd8;border-radius:14px;padding:13px 15px;margin:19px 0}
+.afv-edit-actions{gap:11px;margin-top:22px}
+.afv-edit-actions button{min-height:48px;padding:0 19px;border-radius:13px;font-size:11px;letter-spacing:1px}
+.afv-edit-save{box-shadow:0 5px 16px rgba(163,220,0,.22)}
+.afv-edit-status{font-size:13px;line-height:1.5;margin:13px 0 0;min-height:18px}
+.afv-toast{position:fixed;z-index:11000;left:50%;bottom:28px;transform:translate(-50%,18px);opacity:0;pointer-events:none;padding:14px 20px;border-radius:14px;background:#172019;color:#f7fff0;border:1px solid rgba(197,255,46,.5);box-shadow:0 12px 35px rgba(0,0,0,.25);font-size:13px;font-weight:750;transition:opacity .2s,transform .2s;max-width:min(90vw,440px);text-align:center}
+.afv-toast.is-visible{opacity:1;transform:translate(-50%,0)}
+.afv-toast.is-error{background:#742f27;border-color:#e28b7e}
+@keyframes afvEditIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:600px){.afv-edit-overlay{padding:14px;align-items:center}.afv-edit-card{padding:27px 21px;border-radius:23px}.afv-edit-card h2{font-size:24px;margin-bottom:21px}.afv-edit-actions{display:grid;grid-template-columns:1fr 1.3fr}.afv-edit-actions button{min-height:50px}.afv-toast{bottom:22px}}

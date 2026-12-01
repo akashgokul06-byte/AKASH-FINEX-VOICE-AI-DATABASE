@@ -140,7 +140,7 @@ $('saveBtn').addEventListener('click',async()=>{
    }
    saved++;
   }
-  showStatus(`Successfully saved ${saved} expense item(s).`);commonDrafts=[];renderCommonDrafts();$('transcript').textContent='Saved successfully.';$('parseMessage').textContent='Your expenses have been added to their respective records.';const savedTypes=new Set(commonDrafts.map(x=>x.type));if(savedTypes.has('milk'))loadMonth();if(savedTypes.has('grocery'))loadGrocery();if(savedTypes.has('other'))loadOtherExpenses();
+  const savedTypes=new Set(commonDrafts.map(x=>x.type));showStatus(`Successfully saved ${saved} expense item(s).`);commonDrafts=[];renderCommonDrafts();$('transcript').textContent='Saved successfully.';$('parseMessage').textContent='Your expenses have been added to their respective records.';if(savedTypes.has('milk'))loadMonth();if(savedTypes.has('grocery'))loadGrocery();if(savedTypes.has('other'))loadOtherExpenses();
  }catch(e){showStatus(`Saved ${saved} item(s). ${e.message}`,true)}finally{$('saveBtn').disabled=!commonDrafts.length}
 });
 function buildThemedFilter(id,title){

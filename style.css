@@ -385,3 +385,39 @@ footer{font-size:11px;letter-spacing:1px}
  .afv-select-trigger{font-size:25px!important;min-height:76px!important;padding:17px 20px!important}
  .afv-select-option{font-size:24px!important;min-height:72px!important;padding:18px 18px!important}
 }
+
+
+/* AFV v35 — identical accessible filter controls on desktop and mobile */
+.filters .afv-select-wrap{width:100%;min-width:0;position:relative;z-index:20}
+.filters .afv-select-trigger{
+ width:100%!important;min-height:72px!important;padding:16px 20px!important;
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ border:1.5px solid #dfe4dc!important;border-radius:17px!important;
+ background:#fff!important;color:#111914!important;
+ font-family:inherit!important;font-size:24px!important;font-weight:700!important;line-height:1.25!important;
+ text-align:left!important;box-shadow:0 5px 18px rgba(15,25,15,.06)!important
+}
+.filters .afv-select-trigger i{width:12px!important;height:12px!important;border-right:2px solid #39443b!important;border-bottom:2px solid #39443b!important}
+.filters .afv-select-menu{
+ position:absolute!important;top:calc(100% + 8px)!important;left:0!important;right:0!important;
+ z-index:99999!important;max-height:min(60vh,480px)!important;overflow-y:auto!important;
+ padding:8px!important;border:1px solid #dce5d2!important;border-radius:18px!important;
+ background:#fff!important;box-shadow:0 18px 48px rgba(12,20,14,.22)!important
+}
+.filters .afv-select-menu[hidden]{display:none!important}
+.filters .afv-select-option{
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ width:100%!important;min-height:68px!important;padding:16px 18px!important;
+ background:#fff!important;color:#111914!important;border:0!important;border-radius:12px!important;
+ font-family:inherit!important;font-size:23px!important;font-weight:650!important;line-height:1.3!important;
+ text-align:left!important
+}
+.filters .afv-select-option+.afv-select-option{border-top:1px solid #edf0e9!important}
+.filters .afv-select-option.selected{background:#f0ffd0!important;color:#42650b!important}
+.filters .afv-select-option:after{width:20px!important;height:20px!important;border:2px solid #aab4a5!important;border-radius:50%!important;margin-left:14px!important}
+.filters .afv-select-option.selected:after{border:6px solid #a8e900!important}
+.filters .afv-select-trigger:focus-visible,.filters .afv-select-option:focus-visible{outline:3px solid #a8e900!important;outline-offset:2px!important}
+@media(max-width:600px){
+ .filters .afv-select-trigger{min-height:72px!important;font-size:24px!important;padding:16px 18px!important}
+ .filters .afv-select-option{min-height:68px!important;font-size:23px!important;padding:16px 18px!important}
+}

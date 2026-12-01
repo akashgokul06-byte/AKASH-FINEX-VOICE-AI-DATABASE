@@ -6,7 +6,39 @@ let detectedQuantity = null, recognition = null, appRate = 0, availableYears = [
 function localISO(d=new Date()){const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)}
 function showStatus(message,error=false){$('saveStatus').textContent=message;$('saveStatus').classList.toggle('error',error)}
 const afvInFlight=new Map();
-function api(params){
+const AFV_DB_NAME='AFV_AI_LOCAL',AFV_DB_VERSION=1,AFV_STORE='responses';
+let afvDbPromise=null;
+function afvDB(){
+ if(!('indexedDB' in window))return Promise.resolve(null);
+ if(!afvDbPromise)afvDbPromise=new Promise(resolve=>{
+  const req=indexedDB.open(AFV_DB_NAME,AFV_DB_VERSION);
+  req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(AFV_STORE))db.createObjectStore(AFV_STORE,{keyPath:'key'})};
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>resolve(null);
+ });
+ return afvDbPromise;
+}
+function afvCacheKey(p){return [p.action,p.year||'',p.month||''].join('|')}
+async function afvCacheGet(p){
+ const db=await afvDB();if(!db)return null;
+ return new Promise(resolve=>{try{const tx=db.transaction(AFV_STORE,'readonly'),q=tx.objectStore(AFV_STORE).get(afvCacheKey(p));q.onsuccess=()=>resolve(q.result?.data||null);q.onerror=()=>resolve(null)}catch(_){resolve(null)}});
+}
+async function afvCachePut(p,data){
+ const db=await afvDB();if(!db||!data?.ok)return;
+ return new Promise(resolve=>{try{const tx=db.transaction(AFV_STORE,'readwrite');tx.objectStore(AFV_STORE).put({key:afvCacheKey(p),action:p.action,data,savedAt:Date.now()});tx.oncomplete=()=>resolve();tx.onerror=()=>resolve()}catch(_){resolve()}});
+}
+async function afvCacheInvalidate(actions){
+ const db=await afvDB();if(!db)return;
+ return new Promise(resolve=>{try{const tx=db.transaction(AFV_STORE,'readwrite'),store=tx.objectStore(AFV_STORE),q=store.openCursor();q.onsuccess=()=>{const c=q.result;if(!c)return;if(actions.includes(c.value.action))c.delete();c.continue()};tx.oncomplete=()=>resolve();tx.onerror=()=>resolve()}catch(_){resolve()}});
+}
+function afvInvalidations(action){
+ if(['save','updateMilk','deleteMilk','delete'].includes(action))return ['month'];
+ if(['saveExpense','updateExpense','deleteExpense'].includes(action))return ['expenses'];
+ if(['saveOtherExpense','updateOtherExpense','deleteOtherExpense'].includes(action))return ['otherExpenses'];
+ if(['rate','editRateHistory','deleteRateHistory'].includes(action))return ['init','month','rateHistory'];
+ if(['addOtherHead','addOtherSubhead','addOtherSubsubhead'].includes(action))return ['otherSetup'];
+ return [];
+}
+function apiNetwork(params){
  const key=JSON.stringify(params);
  if(afvInFlight.has(key))return afvInFlight.get(key);
  const request=new Promise((resolve,reject)=>{
@@ -22,6 +54,27 @@ function api(params){
  request.finally(()=>{if(afvInFlight.get(key)===request)afvInFlight.delete(key)}).catch(()=>{});
  return request;
 }
+async function api(params){
+ const readActions=['init','month','expenses','otherExpenses','otherSetup','rateHistory'];
+ if(readActions.includes(params.action)){
+  const cached=await afvCacheGet(params);
+  if(cached){
+   apiNetwork(params).then(async fresh=>{
+    await afvCachePut(params,fresh);
+    window.dispatchEvent(new CustomEvent('afv:cache-updated',{detail:{action:params.action,params,data:fresh}}));
+   }).catch(()=>{});
+   return cached;
+  }
+  const fresh=await apiNetwork(params);await afvCachePut(params,fresh);return fresh;
+ }
+ const result=await apiNetwork(params);
+ const invalidations=afvInvalidations(params.action);
+ if(invalidations.length)await afvCacheInvalidate(invalidations);
+ return result;
+}
+window.addEventListener('online',()=>window.dispatchEvent(new CustomEvent('afv:connection',{detail:{online:true}})));
+window.addEventListener('offline',()=>window.dispatchEvent(new CustomEvent('afv:connection',{detail:{online:false}})));
+
 function parseQuantity(text){
  const s=String(text).toLowerCase().replace(/,/g,'.').replace(/litres?|liters?|லிட்டர்|லிட்டர்கள்/g,' ').trim();
  const phrases=[

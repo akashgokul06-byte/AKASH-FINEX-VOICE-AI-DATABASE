@@ -554,3 +554,15 @@ input::placeholder,textarea::placeholder{
 
 /* AFV V44: unify filter stacking and accessible sizing */
 .afv-control-wrap{z-index:6!important}.afv-control-wrap:has(.afv-control-menu:not([hidden])),.afv-control-wrap:has(.afv-date-panel:not([hidden])){z-index:20000!important}.afv-control-menu,.afv-date-panel{z-index:20001!important}.afv-control-trigger{font-size:22px!important;min-height:66px!important}.afv-control-option{font-size:21px!important;min-height:62px!important}@media(max-width:600px){.afv-control-trigger{font-size:22px!important;min-height:68px!important}.afv-control-option{font-size:21px!important;min-height:64px!important}}
+
+/* ADVANCED ANALYTICS LAYOUT — DESKTOP + PHONE */
+.analytics-card{margin-top:24px;padding:24px;background:#fff;border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow)}
+.analytics-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.analytics-heading h2{font-size:25px;margin:5px 0;font-weight:850}.analytics-subtitle{font-size:13px;color:var(--muted);line-height:1.5;margin:5px 0}
+.analytics-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:18px 0}.analytics-filters .full{grid-column:1/-1}
+.analytics-filters input{width:100%;min-height:58px;padding:14px;border:1px solid var(--line);border-radius:13px;font:inherit;font-size:18px;background:#f8f9f6}
+.analytics-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}.analytics-kpis .stat-card strong{font-size:clamp(21px,3vw,30px)}
+.analytics-chart-card{padding:18px;margin:18px 0;background:#fafbf8;border:1px solid var(--line);border-radius:17px}.analytics-bars{display:grid;gap:15px}
+.analytics-bar-label{display:flex;justify-content:space-between;gap:12px;margin-bottom:7px;font-size:14px}.analytics-bar-label span{font-weight:800}
+.analytics-bar-track{height:13px;background:#e9eee2;border-radius:20px;overflow:hidden}.analytics-bar-track i{display:block;height:100%;border-radius:20px;background:var(--lime)}
+@media(max-width:650px){.analytics-card{padding:16px}.analytics-heading{align-items:flex-start;flex-direction:column}.analytics-heading h2{font-size:23px}.analytics-filters{grid-template-columns:1fr 1fr;gap:10px}.analytics-kpis{grid-template-columns:1fr 1fr}.analytics-kpis .stat-card:last-child{grid-column:1/-1}}

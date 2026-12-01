@@ -513,3 +513,39 @@ input::placeholder,textarea::placeholder{
 .afv-sync-status.is-offline i,.afv-sync-status.is-error i{background:#e06a5f;box-shadow:0 0 0 3px rgba(224,106,95,.14)}
 @keyframes afvPulse{50%{opacity:.35}}
 @media(max-width:520px){.afv-sync-status{font-size:9px;padding:7px 8px}.topbar{gap:9px}}
+
+
+/* AFV V42 — WIDE, CENTERED AND ACCESSIBLE RECORD TABLES */
+@media(min-width:761px){
+ .app-shell{max-width:1040px!important;padding-left:28px!important;padding-right:28px!important}
+}
+.table-wrap{width:100%!important}
+.table-wrap table{width:100%!important;table-layout:fixed!important;min-width:0!important}
+.table-wrap th,.table-wrap td{text-align:center!important;vertical-align:middle!important}
+.table-wrap th{font-size:13px!important;font-weight:850!important;letter-spacing:1px!important;padding:17px 12px!important}
+.table-wrap td{font-size:16px!important;font-weight:600!important;padding:17px 12px!important;line-height:1.4!important}
+.table-wrap td .row-actions{display:flex!important;justify-content:center!important;align-items:center!important;gap:10px!important}
+.table-wrap td .row-edit,.table-wrap td .row-delete{width:44px!important;height:44px!important;display:inline-grid!important;place-items:center!important}
+.table-wrap td .row-edit svg,.table-wrap td .row-delete svg{width:21px!important;height:21px!important}
+.table-wrap td:nth-child(2){font-weight:750!important}
+.table-wrap td:last-child{font-weight:600!important}
+#recordsBody .empty,#groceryRecords .empty,#otherRecords .empty{
+ display:table-cell!important;width:100%!important;height:150px!important;min-height:150px!important;
+ padding:35px 18px!important;text-align:center!important;vertical-align:middle!important;
+ font-size:18px!important;font-weight:750!important;line-height:1.55!important;
+ color:var(--muted)!important
+}
+#recordsBody .empty.is-loading{height:150px!important}
+#recordsBody .empty .afv-loading-mark{margin-right:10px!important}
+@media(max-width:760px){
+ .table-wrap th{font-size:12px!important;padding:15px 7px!important}
+ .table-wrap td{font-size:15px!important;padding:16px 7px!important}
+ .table-wrap td .row-actions{gap:7px!important}
+ .table-wrap td .row-edit,.table-wrap td .row-delete{width:40px!important;height:40px!important}
+ #recordsBody .empty,#groceryRecords .empty,#otherRecords .empty{height:140px!important;min-height:140px!important;font-size:17px!important;padding:30px 12px!important}
+}
+@media(max-width:420px){
+ .table-wrap th{font-size:11px!important;letter-spacing:.55px!important}
+ .table-wrap td{font-size:14px!important;padding:14px 5px!important}
+ .table-wrap td .row-edit,.table-wrap td .row-delete{width:36px!important;height:36px!important}
+}

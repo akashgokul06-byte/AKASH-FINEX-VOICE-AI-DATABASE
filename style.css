@@ -255,3 +255,100 @@ main{width:100%;min-width:0;}
 .afv-toast.is-error{background:#742f27;border-color:#e28b7e}
 @keyframes afvEditIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:600px){.afv-edit-overlay{padding:14px;align-items:center}.afv-edit-card{padding:27px 21px;border-radius:23px}.afv-edit-card h2{font-size:24px;margin-bottom:21px}.afv-edit-actions{display:grid;grid-template-columns:1fr 1.3fr}.afv-edit-actions button{min-height:50px}.afv-toast{bottom:22px}}
+
+
+/* AFV AI ACCESSIBILITY PASS — larger, easier-to-read controls and typography */
+html{font-size:18px}
+body{font-size:17px;line-height:1.55}
+.app-shell{max-width:900px;padding:28px 26px 40px}
+.topbar{gap:16px;padding-bottom:28px}
+.brand-mark{width:64px;height:64px;font-size:22px}
+.topbar h1{font-size:29px;letter-spacing:.4px}
+.brand-subtitle{font-size:11px;letter-spacing:1px}
+.eyebrow,.card-label,.filters label,.voice-controls label,.modal-card label,.form-field label{font-size:13px;letter-spacing:1.1px}
+.tabs{gap:7px;padding:7px;border-radius:18px;margin-bottom:32px}
+.tab{font-size:14px;letter-spacing:.5px;padding:17px 10px;min-height:58px}
+.tab span{font-size:19px}
+.section-heading h2{font-size:32px;letter-spacing:-.5px}
+.pill{font-size:12px;padding:9px 13px}
+.mic-stage{padding:40px 20px 34px}
+.mic-halo{width:164px;height:164px}
+.mic-button{width:122px;height:122px}
+.mic-status{font-size:14px;letter-spacing:1.4px}
+.hint{font-size:15px;line-height:1.5}
+.voice-controls{margin:20px 2px 14px}
+.voice-controls select,.filters select{font-size:16px;padding:14px 34px 14px 14px;min-height:50px}
+.recognition-card{padding:22px;border-radius:20px}
+.transcript{font-size:18px;line-height:1.6}
+.parsed-row strong{font-size:29px}
+.date-chip{font-size:14px}
+.parse-message{font-size:14px}
+.primary-btn{font-size:14px;min-height:56px;padding:17px;letter-spacing:1px}
+.text-btn,.small-link{font-size:14px}
+.status-message{font-size:15px}
+.rate-strip{font-size:15px;padding:16px}
+.rate-strip strong{font-size:16px}
+.stat-card{padding:21px}
+.stat-card span{font-size:12px;letter-spacing:1px}
+.stat-card strong{font-size:30px}
+.stat-card small{font-size:15px}
+.records-head h3{font-size:20px}
+.records-head span{font-size:12px}
+th{font-size:12px;padding:16px 14px}
+td{font-size:16px;padding:16px 14px}
+.monthly-foot{font-size:14px}
+.outline-btn{font-size:13px;min-height:49px}
+.form-field label{font-size:12px}
+.form-field input,.form-field select,.report-card .form-field select,.report-card .form-field input{font-size:16px;min-height:50px;padding:14px}
+.grocery-form{padding:21px;gap:15px}
+.grocery-table td small{font-size:13px}
+.grocery-table td strong{font-size:14px}
+.row-edit{width:42px;height:42px;border-radius:12px}
+.row-edit svg{width:20px;height:20px}
+.row-delete{min-width:42px;min-height:42px}
+footer{font-size:11px;letter-spacing:1px}
+.afv-edit-card{width:min(100%,560px);padding:32px}
+.afv-edit-card h2{font-size:30px}
+.afv-edit-fields label{font-size:13px}
+.afv-edit-fields input,.afv-edit-fields select{font-size:18px;min-height:58px}
+.afv-edit-note{font-size:15px}
+.afv-edit-actions button{font-size:13px;min-height:54px}
+.afv-edit-status{font-size:14px}
+@media(max-width:600px){
+ .app-shell{max-width:520px;padding:14px 16px calc(108px + env(safe-area-inset-bottom))}
+ .topbar{gap:13px;padding:5px 1px 20px}
+ .brand-mark{width:52px;height:52px;flex-basis:52px;font-size:23px}
+ .topbar h1{font-size:22px}
+ .brand-subtitle{font-size:9px}
+ .tabs{width:calc(100% - 18px);max-width:500px;padding:7px;gap:4px}
+ .tab{min-height:64px;font-size:11px;letter-spacing:.1px;padding:8px 3px;gap:4px}
+ .tab span{font-size:20px}
+ .section-heading h2{font-size:28px}
+ .pill{font-size:10px}
+ .mic-stage{padding:30px 16px 27px}
+ .mic-halo{width:144px;height:144px}
+ .mic-button{width:108px;height:108px}
+ .mic-status{font-size:13px}
+ .hint{font-size:14px}
+ .voice-controls label{font-size:10px}
+ .voice-controls select{font-size:15px;min-height:48px}
+ .transcript{font-size:17px}
+ .parse-message{font-size:13px}
+ .primary-btn{font-size:13px;min-height:54px}
+ .filters select{font-size:16px;min-height:50px}
+ .stat-card span{font-size:10px}
+ .stat-card strong{font-size:25px}
+ .records-head h3{font-size:19px}
+ .records-head span{font-size:11px}
+ th{font-size:11px}
+ td{font-size:14px;padding:14px 10px}
+ .form-field label{font-size:11px}
+ .form-field input,.form-field select{font-size:16px;min-height:49px}
+ .grocery-table td small{font-size:12px}
+ .row-edit{width:40px;height:40px}
+ .row-delete{min-width:40px;min-height:40px}
+ .afv-edit-card{padding:27px 21px}
+ .afv-edit-card h2{font-size:26px}
+ .afv-edit-fields input,.afv-edit-fields select{font-size:17px}
+}
+@media(prefers-reduced-motion:no-preference){.tab,.primary-btn,.row-edit{transition:all .18s ease}}

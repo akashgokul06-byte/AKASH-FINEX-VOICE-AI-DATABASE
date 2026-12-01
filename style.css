@@ -505,3 +505,11 @@ input::placeholder,textarea::placeholder{
  .voice-controls>.afv-select-wrap{flex-basis:158px!important;width:158px!important;max-width:58%!important}
  .voice-controls .afv-control-trigger{font-size:13px!important}
 }
+
+/* AFV LOCAL DATA SYNC INDICATOR */
+.afv-sync-status{margin-left:auto;display:flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--line);border-radius:30px;background:#fff;color:var(--muted);font-size:10px;font-weight:850;letter-spacing:.5px;white-space:nowrap}
+.afv-sync-status i{width:7px;height:7px;border-radius:50%;background:#a8e91b;box-shadow:0 0 0 3px rgba(168,233,27,.16)}
+.afv-sync-status.is-syncing i{background:#e4a72b;box-shadow:0 0 0 3px rgba(228,167,43,.16);animation:afvPulse 1s infinite}
+.afv-sync-status.is-offline i,.afv-sync-status.is-error i{background:#e06a5f;box-shadow:0 0 0 3px rgba(224,106,95,.14)}
+@keyframes afvPulse{50%{opacity:.35}}
+@media(max-width:520px){.afv-sync-status{font-size:9px;padding:7px 8px}.topbar{gap:9px}}

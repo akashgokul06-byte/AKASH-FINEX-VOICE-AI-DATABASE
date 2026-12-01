@@ -203,28 +203,13 @@ $('saveBtn').addEventListener('click',async()=>{
   const savedTypes=new Set(commonDrafts.map(x=>x.type));showStatus(`Successfully saved ${saved} expense item(s).`);commonDrafts=[];renderCommonDrafts();$('transcript').textContent='Saved successfully.';$('parseMessage').textContent='Your expenses have been added to their respective records.';if(savedTypes.has('milk'))loadMonth();if(savedTypes.has('grocery'))loadGrocery();if(savedTypes.has('other'))loadOtherExpenses();
  }catch(e){showStatus(`Saved ${saved} item(s). ${e.message}`,true)}finally{$('saveBtn').disabled=!commonDrafts.length}
 });
-function buildThemedFilter(id,title){
- const select=$(id);if(!select||select.dataset.themed==='1')return;
- const wrap=document.createElement('div');wrap.className='afv-select-wrap';wrap.dataset.for=id;
- const trigger=document.createElement('button');trigger.type='button';trigger.className='afv-select-trigger';trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
- const menu=document.createElement('div');menu.className='afv-select-menu';menu.setAttribute('role','listbox');menu.hidden=true;
- const sync=()=>{const opt=select.options[select.selectedIndex];trigger.innerHTML='<span>'+((opt&&opt.textContent)||title)+'</span><i aria-hidden="true"></i>';menu.querySelectorAll('button').forEach(b=>{b.classList.toggle('selected',b.dataset.value===select.value);b.setAttribute('aria-selected',b.dataset.value===select.value?'true':'false')})};
- const rebuild=()=>{menu.innerHTML='';[...select.options].forEach(opt=>{const b=document.createElement('button');b.type='button';b.className='afv-select-option';b.textContent=opt.textContent;b.dataset.value=opt.value;b.setAttribute('role','option');b.addEventListener('click',()=>{select.value=opt.value;sync();menu.hidden=true;trigger.setAttribute('aria-expanded','false');select.dispatchEvent(new Event('change',{bubbles:true}))});menu.appendChild(b)});sync()};
- trigger.addEventListener('click',()=>{const open=menu.hidden;document.querySelectorAll('.afv-select-menu').forEach(m=>m.hidden=true);document.querySelectorAll('.afv-select-trigger').forEach(t=>t.setAttribute('aria-expanded','false'));menu.hidden=!open;trigger.setAttribute('aria-expanded',String(open))});
- select.classList.add('afv-native-select');select.dataset.themed='1';select.parentNode.insertBefore(wrap,select);wrap.append(trigger,menu,select);rebuild();
- select.addEventListener('change',sync);
- select._afvRebuild=rebuild;
-}
-function buildThemedDateFilters(){
- ['monthSelect','yearSelect','groceryMonth','groceryYear','otherMonth','otherYear','reportMonth','reportYear'].forEach(id=>buildThemedFilter(id,id.toLowerCase().includes('month')?'Month':'Year'));
-}
 function setupFilters(init){
  const now=new Date(),month=Number(init.currentMonth)||now.getMonth()+1,year=Number(init.currentYear)||now.getFullYear();
  const years=[...(init.years||[]).map(String)];if(!years.includes(String(year)))years.unshift(String(year));if(!years.length)years.push(String(year));availableYears=years;
  const monthOptions=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join(''),yearOptions=years.map(y=>`<option value="${y}">${y}</option>`).join('');
  ['monthSelect','groceryMonth','otherMonth'].forEach(id=>{$(id).innerHTML=monthOptions;$(id).value=String(month)});
  ['yearSelect','groceryYear','otherYear'].forEach(id=>{$(id).innerHTML=yearOptions;$(id).value=String(year)});
- buildThemedDateFilters();['monthSelect','yearSelect','groceryMonth','groceryYear','otherMonth','otherYear','reportMonth','reportYear'].forEach(id=>$(id)?._afvRebuild?.());
+ ['monthSelect','yearSelect','groceryMonth','groceryYear','otherMonth','otherYear','reportMonth','reportYear'].forEach(id=>{const el=$(id);if(el)el.dispatchEvent(new Event('change',{bubbles:true}));});
 }
 async function loadMonth(freshData=null){
  let month=Number($('monthSelect').value),year=Number($('yearSelect').value);const now=new Date();
@@ -602,10 +587,8 @@ initGrocerySpeech();
 
 // PDF report centre
 $('reportMainCategory')?.addEventListener('change',updateExpenseFilterOptions);$('reportSubcategory')?.addEventListener('change',updateExpenseFilterOptions);
-$('reportType').addEventListener('change',()=>{
-  $('reportFilterField').hidden=$('reportType').value!=='filtered';$('reportTreeFilters').hidden=$('reportType').value!=='filtered';
-  $('reportMonth').disabled=$('reportType').value==='annual';
-});
+function syncReportTypeControls(){const annual=$('reportType').value==='annual',filtered=$('reportType').value==='filtered';$('reportFilterField').hidden=!filtered;$('reportTreeFilters').hidden=!filtered;const monthWrap=$('reportMonth').closest('.afv-control-wrap')||$('reportMonth');const monthField=monthWrap.closest('.form-field')||monthWrap.parentElement;if(monthField)monthField.hidden=annual;$('reportMonth').disabled=annual;}
+$('reportType').addEventListener('change',syncReportTypeControls);syncReportTypeControls();
 $('downloadReportBtn').addEventListener('click',async()=>{
   const type=$('reportType').value, month=$('reportMonth').value, year=$('reportYear').value, filter=$('reportFilter').value.trim(), mainCategory=$('reportMainCategory')?.value||'', subcategory=$('reportSubcategory')?.value||'', subsubcategory=$('reportSubsubcategory')?.value||'';
   if(type==='filtered'&&!filter&&!mainCategory&&!subcategory&&!subsubcategory){$('reportStatus').textContent='Choose a category filter or enter a keyword.';$('reportStatus').classList.add('error');return;}

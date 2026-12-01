@@ -5,7 +5,23 @@ const months = ['January','February','March','April','May','June','July','August
 let detectedQuantity = null, recognition = null, appRate = 0, availableYears = [];
 function localISO(d=new Date()){const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10)}
 function showStatus(message,error=false){$('saveStatus').textContent=message;$('saveStatus').classList.toggle('error',error)}
-function api(params){return new Promise((resolve,reject)=>{if(!API_URL.startsWith('https://script.google.com/'))return reject(new Error('Add your Apps Script Web App URL in script.js first.'));const cb='milkCb'+Date.now()+Math.floor(Math.random()*10000);const script=document.createElement('script');const timer=setTimeout(()=>{cleanup();reject(new Error('Google Apps Script did not respond within 20 seconds. Check that the latest web-app deployment is active and accessible to Anyone.'));},20000);function cleanup(){clearTimeout(timer);delete window[cb];script.remove()}window[cb]=data=>{cleanup();if(data&&data.ok)resolve(data);else reject(new Error(data?.error||'Request failed.'))};script.onerror=()=>{cleanup();reject(new Error('Could not connect to Google Sheets.'))};script.src=API_URL+'?'+new URLSearchParams({...params,callback:cb}).toString();document.body.appendChild(script)})}
+const afvInFlight=new Map();
+function api(params){
+ const key=JSON.stringify(params);
+ if(afvInFlight.has(key))return afvInFlight.get(key);
+ const request=new Promise((resolve,reject)=>{
+  if(!API_URL.startsWith('https://script.google.com/'))return reject(new Error('Add your Apps Script Web App URL in script.js first.'));
+  const cb='milkCb'+Date.now()+Math.floor(Math.random()*10000),script=document.createElement('script');
+  const timer=setTimeout(()=>{cleanup();reject(new Error('Google Apps Script did not respond within 20 seconds. Check that the latest web-app deployment is active and accessible to Anyone.'));},20000);
+  function cleanup(){clearTimeout(timer);delete window[cb];script.remove()}
+  window[cb]=data=>{cleanup();if(data&&data.ok)resolve(data);else reject(new Error(data?.error||'Request failed.'))};
+  script.onerror=()=>{cleanup();reject(new Error('Could not connect to Google Sheets.'))};
+  script.src=API_URL+'?'+new URLSearchParams({...params,callback:cb}).toString();document.body.appendChild(script);
+ });
+ afvInFlight.set(key,request);
+ request.finally(()=>{if(afvInFlight.get(key)===request)afvInFlight.delete(key)}).catch(()=>{});
+ return request;
+}
 function parseQuantity(text){
  const s=String(text).toLowerCase().replace(/,/g,'.').replace(/litres?|liters?|லிட்டர்|லிட்டர்கள்/g,' ').trim();
  const phrases=[
@@ -124,7 +140,7 @@ $('saveBtn').addEventListener('click',async()=>{
    }
    saved++;
   }
-  showStatus(`Successfully saved ${saved} expense item(s).`);commonDrafts=[];renderCommonDrafts();$('transcript').textContent='Saved successfully.';$('parseMessage').textContent='Your expenses have been added to their respective records.';loadMonth();loadGrocery();loadOtherExpenses();
+  showStatus(`Successfully saved ${saved} expense item(s).`);commonDrafts=[];renderCommonDrafts();$('transcript').textContent='Saved successfully.';$('parseMessage').textContent='Your expenses have been added to their respective records.';const savedTypes=new Set(commonDrafts.map(x=>x.type));if(savedTypes.has('milk'))loadMonth();if(savedTypes.has('grocery'))loadGrocery();if(savedTypes.has('other'))loadOtherExpenses();
  }catch(e){showStatus(`Saved ${saved} item(s). ${e.message}`,true)}finally{$('saveBtn').disabled=!commonDrafts.length}
 });
 function buildThemedFilter(id,title){
@@ -155,7 +171,7 @@ async function loadMonth(){
  if(!(month>=1&&month<=12)){$('monthSelect').value=String(now.getMonth()+1);month=now.getMonth()+1;}
  if(!(year>=2000&&year<=2100)){$('yearSelect').value=String(now.getFullYear());year=now.getFullYear();}
  $('recordsBody').innerHTML='<tr><td colspan="4" class="empty is-loading"><span class="afv-loading-mark"></span><span>Loading records…</span></td></tr>';
- try{const d=await api({action:'month',month:String(month),year:String(year)});if(!d||!d.ok)throw new Error(d?.error||'Could not load milk records.');const entries=Array.isArray(d.entries)?d.entries:[];window.__afvMilkEntries=entries;const litres=Number(d.totalLitres)||0,total=Number(d.totalExpense)||0;
+ try{let d=null;if(window.__afvPrefetchedMonth&&window.__afvPrefetchedMonth.month===month&&window.__afvPrefetchedMonth.year===year){d=window.__afvPrefetchedMonth.data;window.__afvPrefetchedMonth=null;}else{d=await api({action:'month',month:String(month),year:String(year)});}if(!d||!d.ok)throw new Error(d?.error||'Could not load milk records.');const entries=Array.isArray(d.entries)?d.entries:[];window.__afvMilkEntries=entries;const litres=Number(d.totalLitres)||0,total=Number(d.totalExpense)||0;
  $('totalLitres').innerHTML=litres.toFixed(2)+' <small>L</small>';$('totalExpense').textContent='₹'+total.toFixed(2);$('entryCount').textContent=entries.length+' DAYS';$('dailyAverage').textContent=(entries.length?litres/entries.length:0).toFixed(2)+' L';
  $('recordsBody').innerHTML=entries.length?entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td>${(Number(x.quantity)||0).toFixed(2)} L</td><td>₹${(Number(x.amount)||0).toFixed(2)}</td><td><span class="row-actions"><button class="row-edit" aria-label="Edit milk entry" title="Edit entry" data-edit-type="milk" data-edit-month="${month}" data-edit-year="${year}" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="row-delete" aria-label="Delete milk entry" title="Delete entry" data-delete-type="milk" data-row-index="${x.rowIndex}" data-delete-month="${month}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></span></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No entries for this month.</td></tr>';
  }catch(e){$('recordsBody').innerHTML=`<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`}
@@ -269,8 +285,22 @@ $('effectiveDate').value=localISO();$('expenseDate').value=localISO();$('otherDa
 (async function boot(){
  initSpeech();
  $('rateDisplay').textContent='Loading rate…';
- try{const d=await api({action:'init'});appRate=Number(d.rate)||0;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';setupFilters(d);await loadMonth();}
- catch(e){$('rateDisplay').textContent='Rate unavailable';showStatus('Connection error: '+e.message,true);setupFilters({years:[String(new Date().getFullYear())],currentYear:new Date().getFullYear(),currentMonth:new Date().getMonth()+1});}
+ const now=new Date(),month=now.getMonth()+1,year=now.getFullYear();
+ try{
+  const [d,milkData]=await Promise.all([
+   api({action:'init'}),
+   api({action:'month',month:String(month),year:String(year)})
+  ]);
+  appRate=Number(d.rate)||0;
+  $('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';
+  setupFilters(d);
+  window.__afvPrefetchedMonth={month,year,data:milkData};
+  await loadMonth();
+ }catch(e){
+  $('rateDisplay').textContent='Rate unavailable';
+  showStatus('Connection error: '+e.message,true);
+  setupFilters({years:[String(year)],currentYear:year,currentMonth:month});
+ }
 })();
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

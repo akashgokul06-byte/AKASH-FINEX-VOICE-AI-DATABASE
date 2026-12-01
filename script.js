@@ -583,3 +583,15 @@ function afvInitGlobalControls(){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.querySelectorAll('.afv-control-menu,.afv-date-panel').forEach(p=>p.hidden=true);document.querySelectorAll('.afv-control-trigger').forEach(t=>t.setAttribute('aria-expanded','false'))}});
 }
 afvInitGlobalControls();
+
+/* Compact speech-language preference; default follows device language when possible. */
+(function(){
+ const lang=document.getElementById('voiceLanguage');
+ if(!lang)return;
+ let saved=null;try{saved=localStorage.getItem('afvSpeechLanguage')}catch(e){}
+ const device=(navigator.language||'').toLowerCase();
+ if(saved==='ta-IN'||saved==='en-IN')lang.value=saved;
+ else lang.value=device.startsWith('ta')?'ta-IN':'en-IN';
+ lang.addEventListener('change',()=>{try{localStorage.setItem('afvSpeechLanguage',lang.value)}catch(e){}});
+})();
+

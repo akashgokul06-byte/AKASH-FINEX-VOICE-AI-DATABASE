@@ -589,3 +589,48 @@ input::placeholder,textarea::placeholder{
 .afv-intel-panel .table-wrap{margin:14px 0}.afv-intel-panel table{min-width:640px}.afv-intel-panel td,.afv-intel-panel th{padding:12px 10px;text-align:left}
 @media(max-width:650px){.afv-intel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.afv-intel-title{align-items:flex-start;flex-direction:column}.afv-budget-form,.afv-transaction-tools{grid-template-columns:1fr}.afv-intel-tab{font-size:10px;padding:10px 12px}}
 @media print{body *{visibility:hidden!important}#afvAnalytics,#afvAnalytics *{visibility:visible!important}#afvAnalytics{position:absolute;left:0;top:0;width:100%;background:#fff!important;box-shadow:none!important}.afv-intel-nav,.analytics-actions,.afv-report-actions{display:none!important}.afv-intel-panel{display:block!important;break-inside:avoid}.afv-intel-panel .table-wrap{overflow:visible!important}.afv-intel-panel table{min-width:0!important}}
+
+
+/* AFV AI MODERN NEON DATE PICKER — v59 */
+.afv-date-wrap{isolation:isolate}
+.afv-date-trigger{border-color:#dfe5dc!important;background:#fff!important;color:#111713!important}
+.afv-date-trigger>i{border-color:#719b18!important}
+.afv-date-panel{
+  width:min(100%,360px)!important;min-width:280px!important;
+  padding:16px!important;border:1px solid rgba(197,255,46,.42)!important;
+  border-radius:22px!important;background:#111713!important;color:#f7f9f3!important;
+  box-shadow:0 22px 60px rgba(8,14,9,.34),0 0 0 1px rgba(197,255,46,.08),0 0 28px rgba(197,255,46,.10)!important;
+  animation:afvCalendarIn .16s ease-out;
+}
+@keyframes afvCalendarIn{from{opacity:0;transform:translateY(7px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.afv-calendar-head{grid-template-columns:42px 1fr 42px!important;gap:10px!important;margin-bottom:15px!important}
+.afv-calendar-head strong{color:#f7f9f3!important;font-size:16px!important;letter-spacing:.8px!important}
+.afv-calendar-head button{
+  min-height:40px!important;border:1px solid rgba(197,255,46,.2)!important;
+  border-radius:12px!important;background:#202920!important;color:#c5ff2e!important;
+  font-size:24px!important;transition:background .15s,transform .15s;
+}
+.afv-calendar-head button:active{background:#354329!important;transform:scale(.94)}
+.afv-calendar-week{margin-bottom:8px!important}
+.afv-calendar-week span{padding:8px 0!important;color:#a0aa99!important;font-size:10px!important;letter-spacing:.7px!important}
+.afv-calendar-grid{gap:5px!important}
+.afv-calendar-day{
+  min-height:40px!important;border:1px solid transparent!important;border-radius:12px!important;
+  background:#1b241c!important;color:#edf2e8!important;font-size:14px!important;font-weight:650!important;
+  transition:background .15s,border-color .15s,transform .15s;
+}
+.afv-calendar-day:hover{background:#2b3825!important;border-color:rgba(197,255,46,.32)!important}
+.afv-calendar-day:active{transform:scale(.92)}
+.afv-calendar-day.selected{background:#c5ff2e!important;border-color:#c5ff2e!important;color:#111713!important;box-shadow:0 3px 14px rgba(197,255,46,.22)!important}
+.afv-calendar-day.today:not(.selected){outline:2px solid #a8e91b!important;outline-offset:-3px!important;color:#c5ff2e!important}
+.afv-calendar-blank{min-height:40px!important}
+.afv-calendar-foot{border-top:1px solid rgba(255,255,255,.09)!important;padding-top:12px!important;margin-top:14px!important}
+.afv-calendar-foot button{min-height:38px!important;padding:0 16px!important;border-radius:11px!important;font-size:10px!important;letter-spacing:1px!important}
+.afv-calendar-foot button[data-cal="today"]{background:#c5ff2e!important;color:#111713!important;font-weight:900!important}
+.afv-calendar-foot button[data-cal="clear"]{background:#202920!important;color:#d8e1d1!important;border:1px solid rgba(255,255,255,.1)!important}
+.afv-date-panel button:focus-visible{outline:2px solid #c5ff2e!important;outline-offset:2px!important}
+@media(max-width:600px){
+ .afv-date-panel{width:100%!important;min-width:0!important;padding:13px!important;border-radius:19px!important}
+ .afv-calendar-day{min-height:39px!important;font-size:14px!important}
+ .afv-calendar-blank{min-height:39px!important}
+}

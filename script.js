@@ -49,7 +49,7 @@ function apiNetwork(params){
  const request=new Promise((resolve,reject)=>{
   if(!API_URL.startsWith('https://script.google.com/'))return reject(new Error('Add your Apps Script Web App URL in script.js first.'));
   const cb='milkCb'+Date.now()+Math.floor(Math.random()*10000),script=document.createElement('script');
-  const timer=setTimeout(()=>{cleanup();reject(new Error('Google Apps Script did not respond within 20 seconds. Check that the latest web-app deployment is active and accessible to Anyone.'));},20000);
+  const timer=setTimeout(()=>{cleanup();reject(new Error('Google Apps Script did not respond within 35 seconds. The server may be waking up or Google Sheets may be responding slowly.'));},35000);
   function cleanup(){clearTimeout(timer);delete window[cb];script.remove()}
   window[cb]=data=>{cleanup();if(data&&data.ok)resolve(data);else reject(new Error(data?.error||'Request failed.'))};
   script.onerror=()=>{cleanup();reject(new Error('Could not connect to Google Sheets.'))};
@@ -59,13 +59,16 @@ function apiNetwork(params){
  request.finally(()=>{if(afvInFlight.get(key)===request)afvInFlight.delete(key)}).catch(()=>{});
  return request;
 }
-async function apiWithRetry(params,retries=2,forceNetwork=false){
+async function apiWithRetry(params,retries=3,forceNetwork=false){
  let lastError;
  for(let attempt=0;attempt<=retries;attempt++){
   try{
    if(forceNetwork){const fresh=await apiNetwork(params);await afvCachePut(params,fresh);return fresh;}
    return await api(params);
-  }catch(error){lastError=error;if(attempt<retries&&navigator.onLine)await new Promise(resolve=>setTimeout(resolve,900*(attempt+1)));}
+  }catch(error){
+   lastError=error;
+   if(attempt<retries&&navigator.onLine){afvSetSyncStatus('RECONNECTING TO SHEETS · '+(attempt+1)+'/'+retries,'is-syncing');await new Promise(resolve=>setTimeout(resolve,[1200,2500,4500][attempt]||4500));}
+  }
  }
  throw lastError;
 }
@@ -230,7 +233,7 @@ async function loadMonth(freshData=null){
  if(!(year>=2000&&year<=2100)){$('yearSelect').value=String(now.getFullYear());year=now.getFullYear();}
  $('totalLitres').textContent='—';$('totalExpense').textContent='—';$('entryCount').textContent='—';$('dailyAverage').textContent='—';
  $('recordsBody').innerHTML='<tr><td colspan="4" class="empty is-loading"><span class="afv-loading-mark"></span><span>Loading records…</span></td></tr>';
- try{let d=null;if(freshData)d=freshData;else if(window.__afvPrefetchedMonth&&window.__afvPrefetchedMonth.month===month&&window.__afvPrefetchedMonth.year===year){d=window.__afvPrefetchedMonth.data;window.__afvPrefetchedMonth=null;}else{d=await apiWithRetry({action:'month',month:String(month),year:String(year)},2);}if(loadSequence!==afvMilkLoadSequence||month!==Number($('monthSelect').value)||year!==Number($('yearSelect').value))return;if(!d||!d.ok)throw new Error(d?.error||'Could not load milk records.');const entries=Array.isArray(d.entries)?d.entries:[];window.__afvMilkEntries=entries;const litres=Number(d.totalLitres)||0,total=Number(d.totalExpense)||0;
+ try{let d=null;if(freshData)d=freshData;else if(window.__afvPrefetchedMonth&&window.__afvPrefetchedMonth.month===month&&window.__afvPrefetchedMonth.year===year){d=window.__afvPrefetchedMonth.data;window.__afvPrefetchedMonth=null;}else{d=await apiWithRetry({action:'month',month:String(month),year:String(year)},3);}if(loadSequence!==afvMilkLoadSequence||month!==Number($('monthSelect').value)||year!==Number($('yearSelect').value))return;if(!d||!d.ok)throw new Error(d?.error||'Could not load milk records.');const entries=Array.isArray(d.entries)?d.entries:[];window.__afvMilkEntries=entries;const litres=Number(d.totalLitres)||0,total=Number(d.totalExpense)||0;
  $('totalLitres').innerHTML=litres.toFixed(2)+' <small>L</small>';$('totalExpense').textContent='₹'+total.toFixed(2);$('entryCount').textContent=entries.length+' DAYS';$('dailyAverage').textContent=(entries.length?litres/entries.length:0).toFixed(2)+' L';
  $('recordsBody').innerHTML=entries.length?entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td>${(Number(x.quantity)||0).toFixed(2)} L</td><td>₹${(Number(x.amount)||0).toFixed(2)}</td><td><span class="row-actions"><button class="row-edit" aria-label="Edit milk entry" title="Edit entry" data-edit-type="milk" data-edit-month="${month}" data-edit-year="${year}" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="row-delete" aria-label="Delete milk entry" title="Delete entry" data-delete-type="milk" data-row-index="${x.rowIndex}" data-delete-month="${month}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></span></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No entries for this month.</td></tr>';
  }catch(e){if(loadSequence!==afvMilkLoadSequence||month!==Number($('monthSelect').value)||year!==Number($('yearSelect').value))return;afvSetSyncStatus('SHEETS LOAD ERROR','is-offline');$('totalLitres').textContent='0.00 L';$('totalExpense').textContent='₹0.00';$('entryCount').textContent='0 DAYS';$('dailyAverage').textContent='0.00 L';$('recordsBody').innerHTML=`<tr><td colspan="4" class="empty"><strong>MILK DATA COULD NOT BE LOADED</strong><br><span class="load-error-detail">${escapeHtml(e&&e.message?e.message:'Unknown error')} · ${months[month-1].toUpperCase()} ${year}</span><br><button type="button" class="text-btn" onclick="loadMonth()">RETRY</button></td></tr>`}

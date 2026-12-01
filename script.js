@@ -59,6 +59,16 @@ function apiNetwork(params){
  request.finally(()=>{if(afvInFlight.get(key)===request)afvInFlight.delete(key)}).catch(()=>{});
  return request;
 }
+async function apiWithRetry(params,retries=2){
+ let lastError;
+ for(let attempt=0;attempt<=retries;attempt++){
+  try{return await api(params)}catch(error){
+   lastError=error;
+   if(attempt<retries&&navigator.onLine)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+  }
+ }
+ throw lastError;
+}
 async function api(params){
  const readActions=['init','month','expenses','otherExpenses','otherSetup','rateHistory'];
  if(readActions.includes(params.action)){
@@ -209,14 +219,15 @@ function setupFilters(init){
  const monthOptions=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join(''),yearOptions=years.map(y=>`<option value="${y}">${y}</option>`).join('');
  ['monthSelect','groceryMonth','otherMonth'].forEach(id=>{$(id).innerHTML=monthOptions;$(id).value=String(month)});
  ['yearSelect','groceryYear','otherYear'].forEach(id=>{$(id).innerHTML=yearOptions;$(id).value=String(year)});
- ['monthSelect','yearSelect','groceryMonth','groceryYear','otherMonth','otherYear','reportMonth','reportYear'].forEach(id=>{const el=$(id);if(el)el.dispatchEvent(new Event('change',{bubbles:true}));});
+ // Populate controls without firing change handlers during startup; firing them here races the initial data fetch.
+ syncReportTypeControls();
 }
 async function loadMonth(freshData=null){
  let month=Number($('monthSelect').value),year=Number($('yearSelect').value);const now=new Date();
  if(!(month>=1&&month<=12)){$('monthSelect').value=String(now.getMonth()+1);month=now.getMonth()+1;}
  if(!(year>=2000&&year<=2100)){$('yearSelect').value=String(now.getFullYear());year=now.getFullYear();}
  $('recordsBody').innerHTML='<tr><td colspan="4" class="empty is-loading"><span class="afv-loading-mark"></span><span>Loading records…</span></td></tr>';
- try{let d=null;if(freshData)d=freshData;else if(window.__afvPrefetchedMonth&&window.__afvPrefetchedMonth.month===month&&window.__afvPrefetchedMonth.year===year){d=window.__afvPrefetchedMonth.data;window.__afvPrefetchedMonth=null;}else{d=await api({action:'month',month:String(month),year:String(year)});}if(!d||!d.ok)throw new Error(d?.error||'Could not load milk records.');const entries=Array.isArray(d.entries)?d.entries:[];window.__afvMilkEntries=entries;const litres=Number(d.totalLitres)||0,total=Number(d.totalExpense)||0;
+ try{let d=null;if(freshData)d=freshData;else if(window.__afvPrefetchedMonth&&window.__afvPrefetchedMonth.month===month&&window.__afvPrefetchedMonth.year===year){d=window.__afvPrefetchedMonth.data;window.__afvPrefetchedMonth=null;}else{d=await apiWithRetry({action:'month',month:String(month),year:String(year)},2);}if(!d||!d.ok)throw new Error(d?.error||'Could not load milk records.');const entries=Array.isArray(d.entries)?d.entries:[];window.__afvMilkEntries=entries;const litres=Number(d.totalLitres)||0,total=Number(d.totalExpense)||0;
  $('totalLitres').innerHTML=litres.toFixed(2)+' <small>L</small>';$('totalExpense').textContent='₹'+total.toFixed(2);$('entryCount').textContent=entries.length+' DAYS';$('dailyAverage').textContent=(entries.length?litres/entries.length:0).toFixed(2)+' L';
  $('recordsBody').innerHTML=entries.length?entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td>${(Number(x.quantity)||0).toFixed(2)} L</td><td>₹${(Number(x.amount)||0).toFixed(2)}</td><td><span class="row-actions"><button class="row-edit" aria-label="Edit milk entry" title="Edit entry" data-edit-type="milk" data-edit-month="${month}" data-edit-year="${year}" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="row-delete" aria-label="Delete milk entry" title="Delete entry" data-delete-type="milk" data-row-index="${x.rowIndex}" data-delete-month="${month}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></span></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No entries for this month.</td></tr>';
  }catch(e){afvSetSyncStatus('SHEETS LOAD ERROR','is-offline');$('recordsBody').innerHTML=`<tr><td colspan="4" class="empty"><strong>MILK DATA COULD NOT BE LOADED</strong><br><span class="load-error-detail">${escapeHtml(e&&e.message?e.message:'Unknown error')} · ${months[month-1].toUpperCase()} ${year}</span><br><button type="button" class="text-btn" onclick="loadMonth()">RETRY</button></td></tr>`}
@@ -345,8 +356,8 @@ window.addEventListener('afv:cache-updated',e=>{
  const now=new Date(),month=now.getMonth()+1,year=now.getFullYear();
  try{
   const [d,milkData]=await Promise.all([
-   api({action:'init'}),
-   api({action:'month',month:String(month),year:String(year)})
+   apiWithRetry({action:'init'},2),
+   apiWithRetry({action:'month',month:String(month),year:String(year)},2)
   ]);
   appRate=Number(d.rate)||0;
   $('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';

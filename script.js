@@ -219,12 +219,12 @@ function setupFilters(init){
  ['yearSelect','groceryYear','otherYear'].forEach(id=>{$(id).innerHTML=yearOptions;$(id).value=String(year)});
  buildThemedDateFilters();['monthSelect','yearSelect','groceryMonth','groceryYear','otherMonth','otherYear','reportMonth','reportYear'].forEach(id=>$(id)?._afvRebuild?.());
 }
-async function loadMonth(){
+async function loadMonth(freshData=null){
  let month=Number($('monthSelect').value),year=Number($('yearSelect').value);const now=new Date();
  if(!(month>=1&&month<=12)){$('monthSelect').value=String(now.getMonth()+1);month=now.getMonth()+1;}
  if(!(year>=2000&&year<=2100)){$('yearSelect').value=String(now.getFullYear());year=now.getFullYear();}
  $('recordsBody').innerHTML='<tr><td colspan="4" class="empty is-loading"><span class="afv-loading-mark"></span><span>Loading records…</span></td></tr>';
- try{let d=null;if(window.__afvPrefetchedMonth&&window.__afvPrefetchedMonth.month===month&&window.__afvPrefetchedMonth.year===year){d=window.__afvPrefetchedMonth.data;window.__afvPrefetchedMonth=null;}else{d=await api({action:'month',month:String(month),year:String(year)});}if(!d||!d.ok)throw new Error(d?.error||'Could not load milk records.');const entries=Array.isArray(d.entries)?d.entries:[];window.__afvMilkEntries=entries;const litres=Number(d.totalLitres)||0,total=Number(d.totalExpense)||0;
+ try{let d=null;if(freshData)d=freshData;else if(window.__afvPrefetchedMonth&&window.__afvPrefetchedMonth.month===month&&window.__afvPrefetchedMonth.year===year){d=window.__afvPrefetchedMonth.data;window.__afvPrefetchedMonth=null;}else{d=await api({action:'month',month:String(month),year:String(year)});}if(!d||!d.ok)throw new Error(d?.error||'Could not load milk records.');const entries=Array.isArray(d.entries)?d.entries:[];window.__afvMilkEntries=entries;const litres=Number(d.totalLitres)||0,total=Number(d.totalExpense)||0;
  $('totalLitres').innerHTML=litres.toFixed(2)+' <small>L</small>';$('totalExpense').textContent='₹'+total.toFixed(2);$('entryCount').textContent=entries.length+' DAYS';$('dailyAverage').textContent=(entries.length?litres/entries.length:0).toFixed(2)+' L';
  $('recordsBody').innerHTML=entries.length?entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td>${(Number(x.quantity)||0).toFixed(2)} L</td><td>₹${(Number(x.amount)||0).toFixed(2)}</td><td><span class="row-actions"><button class="row-edit" aria-label="Edit milk entry" title="Edit entry" data-edit-type="milk" data-edit-month="${month}" data-edit-year="${year}" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="row-delete" aria-label="Delete milk entry" title="Delete entry" data-delete-type="milk" data-row-index="${x.rowIndex}" data-delete-month="${month}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></span></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No entries for this month.</td></tr>';
  }catch(e){$('recordsBody').innerHTML=`<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`}
@@ -277,12 +277,12 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));['voice','data','grocery','other','reports'].forEach(t=>$(t+'Panel').hidden=b.dataset.tab!==t);if(b.dataset.tab==='data')loadMonth();if(b.dataset.tab==='grocery')loadGrocery();if(b.dataset.tab==='other'){loadOtherHeads();loadOtherExpenses()}}));$('monthSelect').addEventListener('change',loadMonth);$('yearSelect').addEventListener('change',loadMonth);$('refreshBtn').addEventListener('click',loadMonth);
 $('groceryMonth').addEventListener('change',loadGrocery);$('groceryYear').addEventListener('change',loadGrocery);$('refreshGroceryBtn').addEventListener('click',loadGrocery);
 function setExpenseStatus(message,error=false){$('expenseStatus').textContent=message;$('expenseStatus').classList.toggle('error',error)}
-async function loadGrocery(){const month=Number($('groceryMonth').value),year=Number($('groceryYear').value);$('groceryRecords').innerHTML='<tr><td colspan="3" class="empty">Loading…</td></tr>';try{const d=await api({action:'expenses',month:String(month),year:String(year)});window.__afvGroceryEntries=d.entries||[];$('groceryTotal').textContent='₹'+d.totalExpense.toFixed(2);$('groceryCount').textContent=String(d.entryCount||0);$('groceryRecords').innerHTML=d.entries.length?d.entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td><strong>${escapeHtml(x.category)}</strong><br><small>${escapeHtml(x.item)}${x.notes?' · '+escapeHtml(x.notes):''}</small></td><td>₹${x.amount.toFixed(2)}</td><td><span class="row-actions"><button class="row-edit" aria-label="Edit grocery entry" title="Edit entry" data-edit-type="grocery" data-edit-month="${month}" data-edit-year="${year}" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="row-delete" aria-label="Delete grocery entry" title="Delete entry" data-delete-type="grocery" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></span></td></tr>`).join(''):'<tr><td colspan="3" class="empty">No grocery expenses for this month.</td></tr>'}catch(e){$('groceryRecords').innerHTML=`<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`}}
+async function loadGrocery(freshData=null){const month=Number($('groceryMonth').value),year=Number($('groceryYear').value);$('groceryRecords').innerHTML='<tr><td colspan="3" class="empty">Loading…</td></tr>';try{const d=freshData||await api({action:'expenses',month:String(month),year:String(year)});window.__afvGroceryEntries=d.entries||[];$('groceryTotal').textContent='₹'+d.totalExpense.toFixed(2);$('groceryCount').textContent=String(d.entryCount||0);$('groceryRecords').innerHTML=d.entries.length?d.entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td><strong>${escapeHtml(x.category)}</strong><br><small>${escapeHtml(x.item)}${x.notes?' · '+escapeHtml(x.notes):''}</small></td><td>₹${x.amount.toFixed(2)}</td><td><span class="row-actions"><button class="row-edit" aria-label="Edit grocery entry" title="Edit entry" data-edit-type="grocery" data-edit-month="${month}" data-edit-year="${year}" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="row-delete" aria-label="Delete grocery entry" title="Delete entry" data-delete-type="grocery" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></span></td></tr>`).join(''):'<tr><td colspan="3" class="empty">No grocery expenses for this month.</td></tr>'}catch(e){$('groceryRecords').innerHTML=`<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`}}
 $('saveExpenseBtn').addEventListener('click',async()=>{const date=$('expenseDate').value,category=$('expenseCategory').value,item=$('expenseItem').value.trim(),amount=Number($('expenseAmount').value),notes=$('expenseNotes').value.trim();if(!date||!item||!(amount>0)){setExpenseStatus('Enter the date, item and a valid amount.',true);return}$('saveExpenseBtn').disabled=true;setExpenseStatus('Saving expense…');try{const r=await api({action:'saveExpense',date,category,item,amount:String(amount),notes});setExpenseStatus(`${r.message} ${r.item} · ₹${r.amount.toFixed(2)}`);$('expenseItem').value='';$('expenseAmount').value='';$('expenseNotes').value='';$('groceryMonth').value=String(Number(date.slice(5,7)));$('groceryYear').value=date.slice(0,4);if(!$('groceryYear').querySelector(`option[value="${date.slice(0,4)}"]`)){$('groceryYear').insertAdjacentHTML('beforeend',`<option value="${date.slice(0,4)}">${date.slice(0,4)}</option>`)}loadGrocery()}catch(e){setExpenseStatus(e.message,true)}finally{$('saveExpenseBtn').disabled=false}});
 
-async function loadRateHistory(){
+async function loadRateHistory(freshData=null){
  $('rateHistoryBody').innerHTML='<tr><td colspan="4" class="empty">Loading rate history…</td></tr>';
- try{const d=await api({action:'rateHistory'});const rows=d.entries||[];
+ try{const d=freshData||await api({action:'rateHistory'});const rows=d.entries||[];
  $('rateHistoryBody').innerHTML=rows.length?rows.map(x=>`<tr><td>${formatDate(x.effectiveDate)}</td><td>₹${Number(x.rate).toFixed(2)}</td><td>${x.endDate?formatDate(x.endDate):'Current'}</td><td>${x.days===null?'—':x.days+' days'}</td><td><span class="row-actions"><button class="row-edit rate-history-edit" type="button" title="Edit this rate" aria-label="Edit rate effective ${x.effectiveDate}" data-rate-edit-date="${x.effectiveDate}" data-rate-edit-value="${Number(x.rate)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>${x.endDate?'<button class="row-delete rate-history-delete" type="button" title="Delete this rate" aria-label="Delete rate effective '+x.effectiveDate+'" data-rate-delete-date="'+x.effectiveDate+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button>':'<span class="rate-current-lock" title="The current active rate cannot be deleted">ACTIVE</span>'}</span></td></tr>`).join(''):'<tr><td colspan="5" class="empty">No rate changes recorded yet.</td></tr>';
  }catch(e){$('rateHistoryBody').innerHTML=`<tr><td colspan="4" class="empty">${escapeHtml(e.message)}</td></tr>`}
 }
@@ -335,6 +335,18 @@ $('editRateBtn').addEventListener('click',()=>{$('newRate').value=appRate;$('eff
 // Optional date label: this element is not present in every layout. Never let it stop app startup.
 if($('todayDate')) $('todayDate').textContent=new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
 $('effectiveDate').value=localISO();$('expenseDate').value=localISO();$('otherDate').value=localISO();
+
+window.addEventListener('afv:cache-updated',e=>{
+ const {action,params,data}=e.detail||{};
+ if(!data?.ok)return;
+ if(action==='init'){appRate=Number(data.rate)||0;$('rateDisplay').textContent='₹'+appRate.toFixed(2)+' / litre';setupFilters(data);return;}
+ if(action==='month'&&Number(params.month)===Number($('monthSelect').value)&&Number(params.year)===Number($('yearSelect').value))loadMonth(data);
+ if(action==='expenses'&&Number(params.month)===Number($('groceryMonth').value)&&Number(params.year)===Number($('groceryYear').value))loadGrocery(data);
+ if(action==='otherExpenses'&&Number(params.month)===Number($('otherMonth').value)&&Number(params.year)===Number($('otherYear').value))loadOtherExpenses(data);
+ if(action==='otherSetup')loadOtherHeads(data);
+ if(action==='rateHistory'&&!$('rateModal').hidden)loadRateHistory(data);
+});
+
 (async function boot(){
  initSpeech();
  $('rateDisplay').textContent='Loading rate…';
@@ -387,8 +399,8 @@ function updateSubheadOptions(){
   const subs=(h&&h.subheads)||[];
   $('otherSubhead').innerHTML=subs.length?subs.map(s=>`<option value="${escapeHtml(typeof s==='string'?s:s.name)}">${escapeHtml(typeof s==='string'?s:s.name)}</option>`).join(''):'<option value="">No subhead yet – add one below</option>';updateSubsubheadOptions();
 }
-async function loadOtherHeads(){
-  try{const d=await api({action:'otherSetup'});otherHeads=d.heads||[];populateHeadSelects();fillExpenseFilterOptions()}
+async function loadOtherHeads(freshData=null){
+  try{const d=freshData||await api({action:'otherSetup'});otherHeads=d.heads||[];populateHeadSelects();fillExpenseFilterOptions()}
   catch(e){headStatus(e.message,true)}
 }
 $('otherHead').addEventListener('change',updateSubheadOptions);$('otherSubhead').addEventListener('change',updateSubsubheadOptions);
@@ -470,10 +482,10 @@ function updateExpenseFilterOptions(){
  if($('otherFilterHead'))make('otherFilterHead','otherFilterSubhead','otherFilterSubsubhead');
  if($('reportMainCategory'))make('reportMainCategory','reportSubcategory','reportSubsubcategory');
 }
-async function loadOtherExpenses(){
+async function loadOtherExpenses(freshData=null){
  const month=Number($('otherMonth').value),year=Number($('otherYear').value);if(!month||!year)return;
  $('otherRecords').innerHTML='<tr><td colspan="4" class="empty">Loading…</td></tr>';
- try{const d=await api({action:'otherExpenses',month:String(month),year:String(year)});otherAllEntries=d.entries||[];renderOtherExpenseRows();}
+ try{const d=freshData||await api({action:'otherExpenses',month:String(month),year:String(year)});otherAllEntries=d.entries||[];renderOtherExpenseRows();}
  catch(e){$('otherRecords').innerHTML=`<tr><td colspan="4" class="empty">${escapeHtml(e.message)}</td></tr>`;}
 }
 $('otherFilterHead')?.addEventListener('change',()=>{updateExpenseFilterOptions();renderOtherExpenseRows()});

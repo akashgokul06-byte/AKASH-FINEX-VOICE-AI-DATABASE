@@ -271,7 +271,20 @@ $('effectiveDate').value=localISO();$('expenseDate').value=localISO();$('otherDa
  catch(e){$('rateDisplay').textContent='Rate unavailable';showStatus('Connection error: '+e.message,true);setupFilters({years:[String(new Date().getFullYear())],currentYear:new Date().getFullYear(),currentMonth:new Date().getMonth()+1});}
 })();
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {})); }
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+ window.addEventListener('load', async () => {
+  try {
+   const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+   await reg.update();
+   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!sessionStorage.getItem('afv-sw-reloaded-v34')) {
+     sessionStorage.setItem('afv-sw-reloaded-v34','1');
+     location.reload();
+    }
+   });
+  } catch (e) { console.warn('AFV update check unavailable', e); }
+ });
+}
 
 
 // CUSTOM OTHER EXPENSES: user-created heads and subheads, with voice-first capture.

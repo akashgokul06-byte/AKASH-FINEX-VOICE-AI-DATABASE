@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f3f3f1"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><meta name="description" content="AKASH FINEX VOICE AI (AFV AI) — Speak Your Expenses. Let Intelligence Track Them.">
-  <title>AKASH FINEX VOICE AI | AFV AI</title><link rel="stylesheet" href="style.css?v=44">
+  <title>AKASH FINEX VOICE AI | AFV AI</title><link rel="stylesheet" href="style.css?v=46">
 </head>
 <body>
   <div class="app-shell">
@@ -105,6 +105,20 @@
           <button id="downloadReportBtn" class="primary-btn">GENERATE &amp; DOWNLOAD PDF <span>↓</span></button>
           <div id="reportStatus" class="status-message" role="status"></div>
         </div>
+        <section class="analytics-card" id="afvAnalytics">
+          <div class="analytics-heading"><div><p class="eyebrow">EXPENSE INTELLIGENCE</p><h2>ADVANCED ANALYTICS</h2><p class="analytics-subtitle">FILTER AND COMPARE YOUR SAVED MONTHLY EXPENSES.</p></div><button id="runAnalyticsBtn" class="outline-btn">ANALYSE DATA ↗</button></div>
+          <div class="analytics-filters">
+            <div class="form-field"><label for="analyticsMonth">MONTH</label><select id="analyticsMonth"><option value="1">JANUARY</option><option value="2">FEBRUARY</option><option value="3">MARCH</option><option value="4">APRIL</option><option value="5">MAY</option><option value="6">JUNE</option><option value="7">JULY</option><option value="8">AUGUST</option><option value="9">SEPTEMBER</option><option value="10">OCTOBER</option><option value="11">NOVEMBER</option><option value="12">DECEMBER</option></select></div>
+            <div class="form-field"><label for="analyticsYear">YEAR</label><select id="analyticsYear"><option value="2026">2026</option></select></div>
+            <div class="form-field"><label for="analyticsType">EXPENSE TYPE</label><select id="analyticsType"><option value="all">ALL EXPENSES</option><option value="milk">MILK</option><option value="grocery">GROCERY</option><option value="other">OTHER</option></select></div>
+            <div class="form-field"><label for="analyticsCategory">CATEGORY</label><select id="analyticsCategory"><option value="">ALL CATEGORIES</option></select></div>
+            <div class="form-field full"><label for="analyticsSearch">SEARCH ITEM / PLACE / DESCRIPTION</label><input id="analyticsSearch" type="search" placeholder="TYPE TO FILTER RECORDS"></div>
+          </div>
+          <div class="analytics-kpis"><article class="stat-card"><span>TOTAL SPENDING</span><strong id="analyticsTotal">₹0.00</strong></article><article class="stat-card"><span>TRANSACTIONS</span><strong id="analyticsCount">0</strong></article><article class="stat-card"><span>AVERAGE / ENTRY</span><strong id="analyticsAverage">₹0.00</strong></article></div>
+          <div class="analytics-chart-card"><div class="records-head"><h3>SPENDING BY CATEGORY</h3><span id="analyticsPeriod">SELECT PERIOD</span></div><div id="analyticsChart" class="analytics-bars"><p class="empty">SELECT A PERIOD AND TAP ANALYSE DATA.</p></div></div>
+          <div class="records-head"><h3>FILTERED TRANSACTIONS</h3><span id="analyticsResultCount">0 RECORDS</span></div>
+          <div class="table-wrap analytics-table"><table><thead><tr><th>DATE</th><th>TYPE / CATEGORY</th><th>DETAILS</th><th>AMOUNT</th></tr></thead><tbody id="analyticsRecords"><tr><td colspan="4" class="empty">NO ANALYTICS LOADED.</td></tr></tbody></table></div><p id="analyticsStatus" class="status-message" role="status"></p>
+        </section>
       </section>
     </main>
     <footer>AKASH FINEX VOICE AI · AFV AI <span>•</span> SPEAK YOUR EXPENSES. LET INTELLIGENCE TRACK THEM.</footer>
@@ -119,5 +133,5 @@
       <div class="delete-actions"><button id="cancelDeleteBtn" class="outline-btn">CANCEL</button><button id="confirmDeleteBtn" class="danger-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7"/></svg> DELETE</button></div>
     </div>
   </div>
-  <script src="script.js?v=44"></script>
+  <script src="script.js?v=46"></script>
 </body></html>

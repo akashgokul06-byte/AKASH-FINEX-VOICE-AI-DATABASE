@@ -75,8 +75,8 @@ async function api(params){
   const cached=await afvCacheGet(params);
   if(cached){
    afvSetSyncStatus(navigator.onLine?'LOCAL DATA · SYNCING':'OFFLINE · LOCAL DATA',navigator.onLine?'is-syncing':'is-offline');
-   apiNetwork(params).then(async fresh=>{
-    await afvCachePut(params,fresh);afvSetSyncStatus('SYNCED WITH SHEETS');
+   apiWithRetry(params,2,true).then(async fresh=>{
+    afvSetSyncStatus('SYNCED WITH SHEETS');
     window.dispatchEvent(new CustomEvent('afv:cache-updated',{detail:{action:params.action,params,data:fresh}}));
    }).catch(()=>afvSetSyncStatus('OFFLINE · LOCAL DATA','is-offline'));
    return cached;
@@ -222,15 +222,18 @@ function setupFilters(init){
  // Populate controls without firing change handlers during startup; firing them here races the initial data fetch.
  syncReportTypeControls();
 }
+let afvMilkLoadSequence=0;
 async function loadMonth(freshData=null){
+ const loadSequence=++afvMilkLoadSequence;
  let month=Number($('monthSelect').value),year=Number($('yearSelect').value);const now=new Date();
  if(!(month>=1&&month<=12)){$('monthSelect').value=String(now.getMonth()+1);month=now.getMonth()+1;}
  if(!(year>=2000&&year<=2100)){$('yearSelect').value=String(now.getFullYear());year=now.getFullYear();}
+ $('totalLitres').textContent='—';$('totalExpense').textContent='—';$('entryCount').textContent='—';$('dailyAverage').textContent='—';
  $('recordsBody').innerHTML='<tr><td colspan="4" class="empty is-loading"><span class="afv-loading-mark"></span><span>Loading records…</span></td></tr>';
  try{let d=null;if(freshData)d=freshData;else if(window.__afvPrefetchedMonth&&window.__afvPrefetchedMonth.month===month&&window.__afvPrefetchedMonth.year===year){d=window.__afvPrefetchedMonth.data;window.__afvPrefetchedMonth=null;}else{d=await apiWithRetry({action:'month',month:String(month),year:String(year)},2);}if(loadSequence!==afvMilkLoadSequence||month!==Number($('monthSelect').value)||year!==Number($('yearSelect').value))return;if(!d||!d.ok)throw new Error(d?.error||'Could not load milk records.');const entries=Array.isArray(d.entries)?d.entries:[];window.__afvMilkEntries=entries;const litres=Number(d.totalLitres)||0,total=Number(d.totalExpense)||0;
  $('totalLitres').innerHTML=litres.toFixed(2)+' <small>L</small>';$('totalExpense').textContent='₹'+total.toFixed(2);$('entryCount').textContent=entries.length+' DAYS';$('dailyAverage').textContent=(entries.length?litres/entries.length:0).toFixed(2)+' L';
  $('recordsBody').innerHTML=entries.length?entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td>${(Number(x.quantity)||0).toFixed(2)} L</td><td>₹${(Number(x.amount)||0).toFixed(2)}</td><td><span class="row-actions"><button class="row-edit" aria-label="Edit milk entry" title="Edit entry" data-edit-type="milk" data-edit-month="${month}" data-edit-year="${year}" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="row-delete" aria-label="Delete milk entry" title="Delete entry" data-delete-type="milk" data-row-index="${x.rowIndex}" data-delete-month="${month}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></span></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No entries for this month.</td></tr>';
- }catch(e){afvSetSyncStatus('SHEETS LOAD ERROR','is-offline');$('recordsBody').innerHTML=`<tr><td colspan="4" class="empty"><strong>MILK DATA COULD NOT BE LOADED</strong><br><span class="load-error-detail">${escapeHtml(e&&e.message?e.message:'Unknown error')} · ${months[month-1].toUpperCase()} ${year}</span><br><button type="button" class="text-btn" onclick="loadMonth()">RETRY</button></td></tr>`}
+ }catch(e){if(loadSequence!==afvMilkLoadSequence||month!==Number($('monthSelect').value)||year!==Number($('yearSelect').value))return;afvSetSyncStatus('SHEETS LOAD ERROR','is-offline');$('totalLitres').textContent='0.00 L';$('totalExpense').textContent='₹0.00';$('entryCount').textContent='0 DAYS';$('dailyAverage').textContent='0.00 L';$('recordsBody').innerHTML=`<tr><td colspan="4" class="empty"><strong>MILK DATA COULD NOT BE LOADED</strong><br><span class="load-error-detail">${escapeHtml(e&&e.message?e.message:'Unknown error')} · ${months[month-1].toUpperCase()} ${year}</span><br><button type="button" class="text-btn" onclick="loadMonth()">RETRY</button></td></tr>`}
 }
 
 function updateManualFields(){

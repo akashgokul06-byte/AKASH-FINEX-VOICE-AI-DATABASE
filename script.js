@@ -127,21 +127,35 @@ $('saveBtn').addEventListener('click',async()=>{
   showStatus(`Successfully saved ${saved} expense item(s).`);commonDrafts=[];renderCommonDrafts();$('transcript').textContent='Saved successfully.';$('parseMessage').textContent='Your expenses have been added to their respective records.';loadMonth();loadGrocery();loadOtherExpenses();
  }catch(e){showStatus(`Saved ${saved} item(s). ${e.message}`,true)}finally{$('saveBtn').disabled=!commonDrafts.length}
 });
+function buildThemedFilter(id,title){
+ const select=$(id);if(!select||select.dataset.themed==='1')return;
+ const wrap=document.createElement('div');wrap.className='afv-select-wrap';wrap.dataset.for=id;
+ const trigger=document.createElement('button');trigger.type='button';trigger.className='afv-select-trigger';trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
+ const menu=document.createElement('div');menu.className='afv-select-menu';menu.setAttribute('role','listbox');menu.hidden=true;
+ const sync=()=>{const opt=select.options[select.selectedIndex];trigger.innerHTML='<span>'+((opt&&opt.textContent)||title)+'</span><i aria-hidden="true"></i>';menu.querySelectorAll('button').forEach(b=>{b.classList.toggle('selected',b.dataset.value===select.value);b.setAttribute('aria-selected',b.dataset.value===select.value?'true':'false')})};
+ const rebuild=()=>{menu.innerHTML='';[...select.options].forEach(opt=>{const b=document.createElement('button');b.type='button';b.className='afv-select-option';b.textContent=opt.textContent;b.dataset.value=opt.value;b.setAttribute('role','option');b.addEventListener('click',()=>{select.value=opt.value;sync();menu.hidden=true;trigger.setAttribute('aria-expanded','false');select.dispatchEvent(new Event('change',{bubbles:true}))});menu.appendChild(b)});sync()};
+ trigger.addEventListener('click',()=>{const open=menu.hidden;document.querySelectorAll('.afv-select-menu').forEach(m=>m.hidden=true);document.querySelectorAll('.afv-select-trigger').forEach(t=>t.setAttribute('aria-expanded','false'));menu.hidden=!open;trigger.setAttribute('aria-expanded',String(open))});
+ select.classList.add('afv-native-select');select.dataset.themed='1';select.parentNode.insertBefore(wrap,select);wrap.append(trigger,menu,select);rebuild();
+ select.addEventListener('change',sync);
+ select._afvRebuild=rebuild;
+}
+function buildThemedDateFilters(){buildThemedFilter('monthSelect','Month');buildThemedFilter('yearSelect','Year')}
 function setupFilters(init){
  const now=new Date(),month=Number(init.currentMonth)||now.getMonth()+1,year=Number(init.currentYear)||now.getFullYear();
  const years=[...(init.years||[]).map(String)];if(!years.includes(String(year)))years.unshift(String(year));if(!years.length)years.push(String(year));availableYears=years;
  const monthOptions=months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join(''),yearOptions=years.map(y=>`<option value="${y}">${y}</option>`).join('');
  ['monthSelect','groceryMonth','otherMonth'].forEach(id=>{$(id).innerHTML=monthOptions;$(id).value=String(month)});
  ['yearSelect','groceryYear','otherYear'].forEach(id=>{$(id).innerHTML=yearOptions;$(id).value=String(year)});
+ buildThemedDateFilters();['monthSelect','yearSelect'].forEach(id=>$(id)?._afvRebuild?.());
 }
 async function loadMonth(){
  let month=Number($('monthSelect').value),year=Number($('yearSelect').value);const now=new Date();
  if(!(month>=1&&month<=12)){$('monthSelect').value=String(now.getMonth()+1);month=now.getMonth()+1;}
  if(!(year>=2000&&year<=2100)){$('yearSelect').value=String(now.getFullYear());year=now.getFullYear();}
- $('recordsBody').innerHTML='<tr><td colspan="3" class="empty">Loading…</td></tr>';
+ $('recordsBody').innerHTML='<tr><td colspan="4" class="empty is-loading"><span class="afv-loading-mark"></span><span>Loading records…</span></td></tr>';
  try{const d=await api({action:'month',month:String(month),year:String(year)});if(!d||!d.ok)throw new Error(d?.error||'Could not load milk records.');const entries=Array.isArray(d.entries)?d.entries:[];window.__afvMilkEntries=entries;const litres=Number(d.totalLitres)||0,total=Number(d.totalExpense)||0;
  $('totalLitres').innerHTML=litres.toFixed(2)+' <small>L</small>';$('totalExpense').textContent='₹'+total.toFixed(2);$('entryCount').textContent=entries.length+' DAYS';$('dailyAverage').textContent=(entries.length?litres/entries.length:0).toFixed(2)+' L';
- $('recordsBody').innerHTML=entries.length?entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td>${(Number(x.quantity)||0).toFixed(2)} L</td><td>₹${(Number(x.amount)||0).toFixed(2)}</td><td><span class="row-actions"><button class="row-edit" aria-label="Edit milk entry" title="Edit entry" data-edit-type="milk" data-edit-month="${month}" data-edit-year="${year}" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="row-delete" aria-label="Delete milk entry" title="Delete entry" data-delete-type="milk" data-row-index="${x.rowIndex}" data-delete-month="${month}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></span></td></tr>`).join(''):'<tr><td colspan="3" class="empty">No entries for this month.</td></tr>';
+ $('recordsBody').innerHTML=entries.length?entries.map(x=>`<tr><td>${formatDate(x.date)}</td><td>${(Number(x.quantity)||0).toFixed(2)} L</td><td>₹${(Number(x.amount)||0).toFixed(2)}</td><td><span class="row-actions"><button class="row-edit" aria-label="Edit milk entry" title="Edit entry" data-edit-type="milk" data-edit-month="${month}" data-edit-year="${year}" data-row-index="${x.rowIndex}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button><button class="row-delete" aria-label="Delete milk entry" title="Delete entry" data-delete-type="milk" data-row-index="${x.rowIndex}" data-delete-month="${month}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3 3v7m6-7v7"/></svg></button></span></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No entries for this month.</td></tr>';
  }catch(e){$('recordsBody').innerHTML=`<tr><td colspan="3" class="empty">${escapeHtml(e.message)}</td></tr>`}
 }
 

@@ -533,3 +533,53 @@ $('downloadReportBtn').addEventListener('click',async()=>{
   }catch(e){$('reportStatus').textContent='PDF generation failed: '+e.message;$('reportStatus').classList.add('error');}
   finally{btn.disabled=false;}
 });
+
+
+/* AFV AI GLOBAL THEMED CONTROLS — all selects and date fields, desktop + mobile */
+function afvBuildSelect(select){
+ if(!select||select.dataset.afvControl==='select')return;
+ const wrap=document.createElement('div');wrap.className='afv-control-wrap afv-select-wrap';wrap.dataset.for=select.id||'select';
+ const trigger=document.createElement('button');trigger.type='button';trigger.className='afv-control-trigger afv-select-trigger';trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
+ const menu=document.createElement('div');menu.className='afv-control-menu afv-select-menu';menu.setAttribute('role','listbox');menu.hidden=true;
+ const label=select.id?document.querySelector('label[for="'+CSS.escape(select.id)+'"]'):null;
+ if(label)trigger.setAttribute('aria-label',label.textContent.trim());
+ const sync=()=>{const opt=select.options[select.selectedIndex];trigger.innerHTML='<span></span><i aria-hidden="true"></i>';trigger.querySelector('span').textContent=opt?.textContent||'Choose an option';menu.querySelectorAll('[role=option]').forEach(b=>{const yes=b.dataset.value===select.value;b.classList.toggle('selected',yes);b.setAttribute('aria-selected',String(yes))});trigger.disabled=select.disabled;trigger.classList.toggle('is-disabled',select.disabled)};
+ const rebuild=()=>{menu.replaceChildren();[...select.options].forEach(opt=>{const b=document.createElement('button');b.type='button';b.className='afv-control-option afv-select-option';b.textContent=opt.textContent;b.dataset.value=opt.value;b.setAttribute('role','option');b.addEventListener('click',()=>{select.value=opt.value;sync();menu.hidden=true;trigger.setAttribute('aria-expanded','false');select.dispatchEvent(new Event('change',{bubbles:true}))});menu.appendChild(b)});sync()};
+ trigger.addEventListener('click',()=>{if(select.disabled)return;const opening=menu.hidden;document.querySelectorAll('.afv-control-menu').forEach(m=>m.hidden=true);document.querySelectorAll('.afv-control-trigger').forEach(t=>t.setAttribute('aria-expanded','false'));menu.hidden=!opening;trigger.setAttribute('aria-expanded',String(opening))});
+ select.classList.add('afv-native-control');select.dataset.afvControl='select';select.parentNode.insertBefore(wrap,select);wrap.append(trigger,menu,select);
+ select.addEventListener('change',sync);
+ new MutationObserver(rebuild).observe(select,{childList:true,subtree:true,characterData:true});
+ select._afvRebuild=rebuild;rebuild();
+}
+function afvBuildDate(input){
+ if(!input||input.dataset.afvControl==='date')return;
+ const wrap=document.createElement('div');wrap.className='afv-control-wrap afv-date-wrap';
+ const trigger=document.createElement('button');trigger.type='button';trigger.className='afv-control-trigger afv-date-trigger';
+ const panel=document.createElement('div');panel.className='afv-date-panel';panel.hidden=true;
+ const label=input.id?document.querySelector('label[for="'+CSS.escape(input.id)+'"]'):null;
+ if(label)trigger.setAttribute('aria-label','Choose '+label.textContent.trim());
+ let view=new Date();view.setDate(1);
+ const pad=n=>String(n).padStart(2,'0');
+ const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+ const fmt=v=>{if(!v)return 'Select date';const [y,m,d]=v.split('-').map(Number);return pad(d)+'-'+pad(m)+'-'+y};
+ const sync=()=>{trigger.innerHTML='<span></span><i aria-hidden="true"></i>';trigger.querySelector('span').textContent=fmt(input.value);trigger.disabled=input.disabled;trigger.classList.toggle('is-disabled',input.disabled)};
+ const render=()=>{
+  const y=view.getFullYear(),m=view.getMonth(),first=new Date(y,m,1),offset=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();
+  panel.innerHTML='<div class="afv-calendar-head"><button type="button" data-cal="prev" aria-label="Previous month">‹</button><strong>'+months[m]+' '+y+'</strong><button type="button" data-cal="next" aria-label="Next month">›</button></div><div class="afv-calendar-grid afv-calendar-week">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>'<span>'+d+'</span>').join('')+'</div><div class="afv-calendar-grid">'+Array.from({length:offset},()=>'<span class="afv-calendar-blank"></span>').join('')+Array.from({length:days},(_,i)=>{const d=new Date(y,m,i+1),v=iso(d),cls=[input.value===v?'selected':'',v===iso(new Date())?'today':''].filter(Boolean).join(' ');return '<button type="button" class="afv-calendar-day '+cls+'" data-date="'+v+'">'+(i+1)+'</button>'}).join('')+'</div><div class="afv-calendar-foot"><button type="button" data-cal="clear">CLEAR</button><button type="button" data-cal="today">TODAY</button></div>';
+ };
+ panel.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.cal==='prev'){view=new Date(view.getFullYear(),view.getMonth()-1,1);render()}else if(b.dataset.cal==='next'){view=new Date(view.getFullYear(),view.getMonth()+1,1);render()}else if(b.dataset.cal==='today'||b.dataset.cal==='clear'){input.value=b.dataset.cal==='today'?iso(new Date()):'';input.dispatchEvent(new Event('change',{bubbles:true}));panel.hidden=true;trigger.setAttribute('aria-expanded','false');sync()}else if(b.dataset.date){input.value=b.dataset.date;input.dispatchEvent(new Event('change',{bubbles:true}));panel.hidden=true;trigger.setAttribute('aria-expanded','false');sync()}});
+ trigger.addEventListener('click',()=>{document.querySelectorAll('.afv-date-panel,.afv-control-menu').forEach(p=>p.hidden=true);document.querySelectorAll('.afv-date-trigger,.afv-control-trigger').forEach(t=>t.setAttribute('aria-expanded','false'));if(panel.hidden){const v=input.value?input.value.split('-').map(Number):[new Date().getFullYear(),new Date().getMonth()+1,1];view=new Date(v[0],v[1]-1,1);render();panel.hidden=false;trigger.setAttribute('aria-expanded','true')}else panel.hidden=true});
+ input.classList.add('afv-native-control');input.dataset.afvControl='date';input.parentNode.insertBefore(wrap,input);wrap.append(trigger,panel,input);input.addEventListener('change',sync);sync();
+}
+function buildThemedDateFilters(){
+ document.querySelectorAll('select').forEach(afvBuildSelect);
+ document.querySelectorAll('input[type="date"]').forEach(afvBuildDate);
+}
+function afvInitGlobalControls(){
+ buildThemedDateFilters();
+ const observer=new MutationObserver(records=>{for(const rec of records)for(const node of rec.addedNodes){if(node.nodeType!==1)continue;if(node.matches?.('select'))afvBuildSelect(node);node.querySelectorAll?.('select').forEach(afvBuildSelect);if(node.matches?.('input[type="date"]'))afvBuildDate(node);node.querySelectorAll?.('input[type="date"]').forEach(afvBuildDate)}});
+ observer.observe(document.body,{childList:true,subtree:true});
+ document.addEventListener('click',e=>{if(!e.target.closest('.afv-control-wrap')){document.querySelectorAll('.afv-control-menu,.afv-date-panel').forEach(p=>p.hidden=true);document.querySelectorAll('.afv-control-trigger').forEach(t=>t.setAttribute('aria-expanded','false'))}});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.querySelectorAll('.afv-control-menu,.afv-date-panel').forEach(p=>p.hidden=true);document.querySelectorAll('.afv-control-trigger').forEach(t=>t.setAttribute('aria-expanded','false'))}});
+}
+afvInitGlobalControls();

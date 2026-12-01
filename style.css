@@ -375,3 +375,13 @@ footer{font-size:11px;letter-spacing:1px}
 .afv-loading-mark{display:inline-block;width:20px;height:20px;margin:0 10px -4px 0;border:3px solid #e4edcf;border-top-color:#91c900;border-radius:50%;animation:afvSpin .8s linear infinite}
 @keyframes afvSpin{to{transform:rotate(360deg)}}
 @media(max-width:600px){.afv-select-trigger{min-height:64px;padding:14px 16px;font-size:19px}.afv-select-option{min-height:58px;font-size:18px}.afv-select-menu{max-height:55vh}}
+
+
+/* Accessibility: enlarge AFV month/year dropdown typography */
+.afv-select-trigger{font-size:24px!important;font-weight:700!important;min-height:72px!important}
+.afv-select-option{font-size:23px!important;font-weight:650!important;min-height:66px!important;padding:17px 18px!important}
+.afv-select-option:after{width:20px!important;height:20px!important}
+@media(max-width:600px){
+ .afv-select-trigger{font-size:25px!important;min-height:76px!important;padding:17px 20px!important}
+ .afv-select-option{font-size:24px!important;min-height:72px!important;padding:18px 18px!important}
+}

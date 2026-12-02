@@ -670,3 +670,18 @@ input::placeholder,textarea::placeholder{
 .navigation-drawer .tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
 .menu-toggle{position:relative;z-index:110;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 @media(max-width:520px){.navigation-drawer{top:calc(100% - 18px);left:0;right:0}.navigation-drawer .tabs{grid-template-columns:1fr 1fr}}
+
+/* In-app record editor */
+.afv-edit-overlay{position:fixed;inset:0;background:rgba(12,18,13,.58);z-index:9999;display:grid;place-items:center;padding:16px;overflow:auto}
+.afv-edit-card{width:min(100%,520px);max-height:92vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:20px;padding:21px;box-shadow:0 24px 70px rgba(0,0,0,.24)}
+.afv-edit-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.afv-edit-head span{font-size:9px;letter-spacing:1.5px;font-weight:900;color:#7c8c63}
+.afv-edit-head h3{margin:5px 0 0;font-size:21px}
+.afv-edit-close{border:0;border-radius:10px;background:#f0f2ec;width:36px;height:36px;font-size:24px;cursor:pointer}
+.afv-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.afv-edit-grid label{display:flex;flex-direction:column;gap:7px;font-size:9px;letter-spacing:1.1px;color:#858982;font-weight:850}
+.afv-edit-grid input,.afv-edit-grid select{width:100%;min-width:0;border:1px solid #e1e5dc;border-radius:10px;padding:12px;background:#fff;color:#141914;font:inherit;font-size:13px}
+.afv-edit-grid .wide{grid-column:1/-1}
+.afv-edit-error{min-height:18px;color:#d64f43;font-size:12px}
+.afv-edit-actions{display:flex;gap:10px}.afv-edit-actions>*{flex:1}
+@media(max-width:480px){.afv-edit-card{padding:16px}.afv-edit-grid{grid-template-columns:1fr}.afv-edit-grid .wide{grid-column:auto}.afv-edit-actions{position:sticky;bottom:-16px;background:#fff;padding:10px 0 0}}

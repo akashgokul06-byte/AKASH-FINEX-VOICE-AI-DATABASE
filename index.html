@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f3f3f1"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><meta name="description" content="AKASH FINEX VOICE AI (AFV AI) — Speak Your Expenses. Let Intelligence Track Them.">
-  <title>AKASH FINEX VOICE AI | AFV AI</title><link rel="stylesheet" href="style.css?v=70">
+  <title>AKASH FINEX VOICE AI | AFV AI</title><link rel="stylesheet" href="style.css?v=71">
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar"><div class="brand-mark" aria-label="AFV AI">AFV</div><div class="brand-copy"><div class="eyebrow">AKASH FINEX</div><h1>VOICE<span> AI</span></h1><div class="brand-subtitle">AFV AI · PERSONAL EXPENSE INTELLIGENCE</div></div><div id="afvSyncStatus" class="afv-sync-status" role="status" aria-live="polite"><i></i><span>LOCAL CACHE READY</span></div></header>
-    <nav class="tabs" aria-label="Main navigation"><button class="tab active" data-tab="voice"> <span>◉</span> VOICE ENTRY</button><button class="tab" data-tab="data"><span>▤</span> MILK DATA</button><button class="tab" data-tab="grocery"><span>▣</span> GROCERY</button><button class="tab" data-tab="other"><span>＋</span> OTHER</button><button class="tab" data-tab="reports"><span>▧</span> ANALYTICS &amp; REPORTS</button></nav>
+    <nav class="tabs" aria-label="Main navigation"><button class="tab active" data-tab="voice"> <span>◉</span> VOICE ENTRY</button><button class="tab" data-tab="data"><span>▤</span> MILK DATA</button><button class="tab" data-tab="grocery"><span>▣</span> GROCERY</button><button class="tab" data-tab="other"><span>＋</span> OTHER</button><button class="tab" data-tab="payments"><span>₹</span> PAYMENTS</button><button class="tab" data-tab="reports"><span>▧</span> ANALYTICS &amp; REPORTS</button></nav>
 
     <main>
       <section id="voicePanel" class="panel">
@@ -92,7 +92,7 @@
         <div class="table-wrap grocery-table"><table><thead><tr><th>DATE</th><th>HEAD / DETAILS</th><th>AMOUNT</th><th>ACTION</th></tr></thead><tbody id="otherRecords"><tr><td colspan="3" class="empty">No other expenses for this month.</td></tr></tbody></table></div>
       </section>
 
-      <section id="reportsPanel" class="panel" hidden>
+      <section id="paymentsPanel" class="panel" hidden><div class="section-heading"><div><p class="eyebrow">CASH FLOW CONTROL</p><h2>Payment centre</h2><p class="analytics-subtitle">Expenses stay pending until you mark them paid. Paid totals use the actual payment date.</p></div><button id="refreshPaymentsBtn" class="outline-btn">↻ REFRESH</button></div><div class="filters"><div><label for="paymentMonth">PAYMENT MONTH</label><select id="paymentMonth"><option value="1" >January</option><option value="2" >February</option><option value="3" >March</option><option value="4" >April</option><option value="5" >May</option><option value="6" >June</option><option value="7" >July</option><option value="8" >August</option><option value="9" >September</option><option value="10" >October</option><option value="11" >November</option><option value="12" selected>December</option></select></div><div><label for="paymentYear">YEAR</label><select id="paymentYear"><option>2026</option><option>2025</option><option>2027</option></select></div></div><div class="stats-grid"><article class="stat-card"><span>ALL PENDING EXPENSES</span><strong id="pendingPaymentTotal">₹0.00</strong><small id="pendingPaymentCount">0</small></article><article class="stat-card"><span>PAID IN SELECTED MONTH</span><strong id="paidPaymentTotal">₹0.00</strong></article></div><div class="records-head"><h3>OUTSTANDING / PENDING</h3><span>MARK ONLY AFTER PAYMENT</span></div><div class="table-wrap grocery-table"><table><thead><tr><th>EXPENSE DATE</th><th>TYPE</th><th>DETAILS</th><th>AMOUNT</th><th>ACTION</th></tr></thead><tbody id="pendingPaymentRows"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody></table></div><div class="records-head"><h3>PAYMENTS MADE IN THIS MONTH</h3><span>BASED ON PAID DATE</span></div><div class="table-wrap grocery-table"><table><thead><tr><th>PAID DATE</th><th>TYPE</th><th>DETAILS</th><th>AMOUNT</th></tr></thead><tbody id="paidPaymentRows"><tr><td colspan="4" class="empty">No payments loaded.</td></tr></tbody></table></div></section><section id="reportsPanel" class="panel" hidden>
         <div class="section-heading"><div><p class="eyebrow">DOWNLOAD CENTRE</p><h2>PDF reports</h2></div><span class="pill"><i></i> PDF EXPORT</span></div>
         <div class="recognition-card report-card">
           <p class="card-label">CHOOSE YOUR REPORT</p>
@@ -145,5 +145,5 @@
       <div class="delete-actions"><button id="cancelDeleteBtn" class="outline-btn">CANCEL</button><button id="confirmDeleteBtn" class="danger-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7"/></svg> DELETE</button></div>
     </div>
   </div>
-  <script src="script.js?v=70"></script>
+  <script src="script.js?v=71"></script>
 </body></html>

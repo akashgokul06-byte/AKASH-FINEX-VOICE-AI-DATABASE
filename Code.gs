@@ -232,8 +232,8 @@ function yearSheet_(year) {
   if (!sh) sh=ss.insertSheet(String(year));
   // Twelve month blocks use columns A:AU (47 columns). New Google Sheets
   // tabs often start with only 26 columns, so expand before accessing month 7-12.
-  if (sh.getMaxColumns() < 47) {
-    sh.insertColumnsAfter(sh.getMaxColumns(), 47 - sh.getMaxColumns());
+  if (sh.getMaxColumns() < 48) {
+    sh.insertColumnsAfter(sh.getMaxColumns(), 48 - sh.getMaxColumns());
   }
   if (sh.getMaxRows() < 35) {
     sh.insertRowsAfter(sh.getMaxRows(), 35 - sh.getMaxRows());

@@ -565,15 +565,32 @@ function openMilkEditForm(x,year,month,row){
  };
 }
 async function editAFVRecord(b){
-const t=b.dataset.editType,month=Number(b.dataset.editMonth||(b.dataset.editType==='other'?$('otherMonth').value:'')),year=Number(b.dataset.editYear||(b.dataset.editType==='other'?$('otherYear').value:'')),row=Number(b.dataset.rowIndex);
-const list=t==='milk'?window.__afvMilkEntries:t==='grocery'?window.__afvGroceryEntries:otherAllEntries;const x=(list||[]).find(v=>Number(v.rowIndex)===row);if(!x){alert('Record not found. Refresh and retry.');return}
-if(t==='milk'){openMilkEditForm(x,year,month,row);return}
-const ask=(label,value)=>prompt(label,value==null?'':String(value));
-const date=ask('Date (YYYY-MM-DD)',x.date);if(date===null)return;const p={action:t==='milk'?'updateMilk':t==='grocery'?'updateExpense':'updateOtherExpense',year:String(year),month:String(month),rowIndex:String(row),date:date};
-if(t==='milk'){p.quantity=ask('Quantity in litres',x.quantity);if(p.quantity===null)return;}
-else if(t==='grocery'){p.category=ask('Category: Vegetables, Fruits, Groceries, Household, Other',x.category);if(p.category===null)return;p.item=ask('Item',x.item);if(p.item===null)return;p.amount=ask('Amount (₹)',x.amount);if(p.amount===null)return;p.notes=ask('Notes',x.notes||'');if(p.notes===null)return;}
-else{p.head=ask('Main category',x.head);if(p.head===null)return;p.subhead=ask('Subcategory',x.subhead||'');if(p.subhead===null)return;p.subsubhead=ask('Sub-subcategory',x.subsubhead||'');if(p.subsubhead===null)return;p.description=ask('Description',x.description||'');if(p.description===null)return;p.amount=ask('Amount (₹)',x.amount);if(p.amount===null)return;}
-try{const z=await api(p);alert(z.message||'Updated.');if(t==='milk')await loadMonth();else if(t==='grocery')await loadGrocery();else await loadOtherExpenses();}catch(e){alert('Update failed: '+e.message)}
+ const t=b.dataset.editType,month=Number(b.dataset.editMonth||(t==='other'?$('otherMonth').value:t==='grocery'?$('groceryMonth').value:$('monthSelect').value)),year=Number(b.dataset.editYear||(t==='other'?$('otherYear').value:t==='grocery'?$('groceryYear').value:$('yearSelect').value)),row=Number(b.dataset.rowIndex);
+ const list=t==='milk'?window.__afvMilkEntries:t==='grocery'?window.__afvGroceryEntries:otherAllEntries,x=(list||[]).find(v=>Number(v.rowIndex)===row);
+ if(!x){alert('Record not found. Refresh and try again.');return}
+ if(t==='milk'){openMilkEditForm(x,year,month,row);return}
+ const prior=document.getElementById('afvEditOverlay');if(prior)prior.remove();
+ const overlay=document.createElement('div');overlay.id='afvEditOverlay';overlay.className='afv-edit-overlay';
+ const options=(arr,value)=>'<option value="">Select</option>'+arr.map(v=>'<option value="'+escapeHtml(v)+'" '+(v===value?'selected':'')+'>'+escapeHtml(v)+'</option>').join('');
+ const heads=otherHeads.map(v=>v.name),cats=['Vegetables','Fruits','Groceries','Household','Other'];
+ overlay.innerHTML='<form class="afv-edit-card" id="afvEditForm"><div class="afv-edit-head"><div><span>EDIT RECORD</span><h3>'+(t==='other'?'Expense category details':'Grocery details')+'</h3></div><button type="button" class="afv-edit-close" aria-label="Close">×</button></div><div class="afv-edit-grid"><label>DATE<input name="date" type="date" required value="'+escapeHtml(x.date)+'"></label>'+(t==='other'?'<label>HEAD<select name="head" required>'+options(heads,x.head)+'</select></label><label>SUB-HEAD<select name="subhead"></select></label><label>SUB-SUB-HEAD<select name="subsubhead"></select></label><label class="wide">DESCRIPTION<input name="description" maxlength="160" value="'+escapeHtml(x.description||'')+'"></label>':'<label>CATEGORY<select name="category">'+options(cats,x.category)+'</select></label><label class="wide">ITEM<input name="item" maxlength="100" required value="'+escapeHtml(x.item||'')+'"></label><label class="wide">NOTES<input name="notes" maxlength="200" value="'+escapeHtml(x.notes||'')+'"></label>')+'<label>AMOUNT (₹)<input name="amount" type="number" min="0.01" step="0.01" required value="'+Number(x.amount).toFixed(2)+'"></label></div><p class="afv-edit-error" id="afvEditError"></p><div class="afv-edit-actions"><button type="button" class="outline-btn afv-edit-cancel">CANCEL</button><button type="submit" class="primary-btn">SAVE CHANGES</button></div></form>';
+ document.body.appendChild(overlay);
+ const form=overlay.querySelector('form'),close=()=>overlay.remove();
+ overlay.querySelector('.afv-edit-close').addEventListener('click',close);overlay.querySelector('.afv-edit-cancel').addEventListener('click',close);overlay.addEventListener('click',e=>{if(e.target===overlay)close()});
+ if(t==='other'){
+  const head=form.elements.head,sub=form.elements.subhead,ss=form.elements.subsubhead;
+  const fillSub=()=>{const h=otherHeads.find(v=>v.name===head.value),arr=h?h.subheads.map(v=>v.name):[];sub.innerHTML=options(arr,x.subhead);fillSS()};
+  const fillSS=()=>{const h=otherHeads.find(v=>v.name===head.value),z=h&&h.subheads.find(v=>v.name===sub.value),arr=z?z.subsubheads:[];ss.innerHTML=options(arr,x.subsubhead)};
+  head.addEventListener('change',()=>{fillSub();});sub.addEventListener('change',fillSS);fillSub();
+ }
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();const fd=new FormData(form),p={action:t==='grocery'?'updateExpense':'updateOtherExpense',year:String(year),month:String(month),rowIndex:String(row),date:fd.get('date'),amount:fd.get('amount')};
+  if(t==='grocery'){p.category=fd.get('category');p.item=fd.get('item');p.notes=fd.get('notes');}
+  else{p.head=fd.get('head');p.subhead=fd.get('subhead');p.subsubhead=fd.get('subsubhead');p.description=fd.get('description');}
+  const save=form.querySelector('[type=submit]'),err=form.querySelector('#afvEditError');save.disabled=true;save.textContent='SAVING…';err.textContent='';
+  try{const z=await api(p);close();if(t==='grocery')await loadGrocery();else await loadOtherExpenses();}
+  catch(ex){err.textContent=ex.message;save.disabled=false;save.textContent='SAVE CHANGES';}
+ });
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit-type]');if(b)editAFVRecord(b)});
 $('otherDate').value=localISO();initOtherSpeech();

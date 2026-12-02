@@ -43,6 +43,7 @@ function doGet(e) {
       case 'otherExpenses': result = getOtherExpenses_(Number(p.year), Number(p.month)); break;
       case 'deleteOtherExpense': result = deleteLedgerRow_('other', p); break;
       case 'updateExpense': result = updateLedgerRow_('grocery', p); break;
+      case 'updateOtherExpense': result = updateLedgerRow_('other', p); break;
       case 'paymentData': result = getPaymentData_(Number(p.year),Number(p.month)); break;
       case 'markPaid': result = markPaid_(p); break;
       case 'saveRecurring': result = saveRecurring_(p); break;

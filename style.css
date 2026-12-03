@@ -1196,3 +1196,25 @@ td.empty>*{text-align:center}
 .payment-mini-list>.recurring-item{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:10px;padding:14px 0}
 .recurring-item>*{min-width:0}
 .rec-top{width:100%;justify-content:space-between}
+
+/* ===== v89 — instant response on every button, no double taps ===== */
+button,[role="button"]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.afv-pressed{transform:scale(.95)!important;filter:brightness(.9)!important;transition:transform .06s,filter .06s!important}
+.afv-tapped{animation:afvTap .38s ease-out}
+@keyframes afvTap{0%{box-shadow:0 0 0 0 rgba(197,255,46,.85)}100%{box-shadow:0 0 0 14px rgba(197,255,46,0)}}
+button.afv-busy,[role="button"].afv-busy{cursor:progress;opacity:.85}
+button.afv-busy::after,[role="button"].afv-busy::after{content:"";display:inline-block;box-sizing:border-box;width:.95em;height:.95em;margin-left:.55em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-.14em;animation:afvSpin .7s linear infinite}
+.row-actions button.afv-busy svg,.row-edit.afv-busy svg,.row-delete.afv-busy svg{display:none}
+.row-actions button.afv-busy::after,.row-edit.afv-busy::after,.row-delete.afv-busy::after{margin:0;width:16px;height:16px}
+@keyframes afvSpin{to{transform:rotate(360deg)}}
+html.afv-saving body{cursor:progress}
+.afv-topbar{position:fixed;left:0;right:0;top:0;height:3px;z-index:47000;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .15s}
+.afv-topbar.is-on{opacity:1}
+.afv-topbar i{display:block;width:40%;height:100%;background:#c5ff2e;box-shadow:0 0 10px rgba(197,255,46,.9);animation:afvBar 1.05s ease-in-out infinite}
+@keyframes afvBar{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+.afv-busy-pill{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translate(-50%,-14px);z-index:47000;display:flex;align-items:center;gap:9px;padding:10px 18px;border-radius:999px;background:#172019;color:#f7fff0;border:1px solid rgba(197,255,46,.55);box-shadow:0 10px 30px rgba(0,0,0,.28);font-size:12px;font-weight:800;letter-spacing:.4px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;max-width:90vw}
+.afv-busy-pill.is-on{opacity:1;transform:translate(-50%,0)}
+.afv-busy-pill.is-ok{border-color:#c5ff2e}.afv-busy-pill.is-bad{background:#742f27;border-color:#e28b7e}
+.afv-spin-sm{width:14px;height:14px;border:2px solid #c5ff2e;border-right-color:transparent;border-radius:50%;animation:afvSpin .7s linear infinite;flex:0 0 auto}
+.afv-busy-pill.is-ok .afv-spin-sm,.afv-busy-pill.is-bad .afv-spin-sm{display:none}
+@media (prefers-reduced-motion:reduce){.afv-topbar i,.afv-spin-sm,button.afv-busy::after{animation-duration:1.6s}}

@@ -67,6 +67,7 @@ function apiNetwork(params){
   script.src=API_URL+'?'+new URLSearchParams({...params,callback:cb}).toString();document.body.appendChild(script);
  });
  afvInFlight.set(key,request);
+ try{afvBusyTrack(params.action,request)}catch(_){}
  request.finally(()=>{if(afvInFlight.get(key)===request)afvInFlight.delete(key)}).catch(()=>{});
  return request;
 }
@@ -479,6 +480,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
    const reg = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
    await reg.update();
    navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (window.__afvTouched) { try{showAFVToast('Update downloaded — it will apply the next time you open the app.')}catch(_){} return; }
     if (!sessionStorage.getItem('afv-sw-reloaded-v34')) {
      sessionStorage.setItem('afv-sw-reloaded-v34','1');
      location.reload();
@@ -1485,4 +1487,211 @@ $('analyticsPdfBtn')?.addEventListener('click',runAnalyticsPdf);$('intelPdf')?.a
   let n=0;[...hr.cells].forEach(c=>n+=c.colSpan||1);if(n&&Number(td.getAttribute('colspan'))!==n)td.setAttribute('colspan',n)})}
  fix(document);
  new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){if(n.nodeType!==1)continue;if(n.matches&&n.matches('td.empty[colspan]'))fix(n.closest('table')||document);else fix(n)}}).observe(document.body,{childList:true,subtree:true});
+})();
+
+/* ================================================================================================
+   v89 — UX layer
+   1. Every button answers the instant it is tapped (press effect + spinner + "Saving…" pill + top bar).
+   2. No double entry: a button that is busy ignores further taps, and while any save is in flight
+      every other action button is held until it finishes.
+   3. The Android/phone back button never exits the app: it closes dialogs/menus, then goes back one
+      screen, then simply stays. The app is closed only from the recent-apps screen.
+   4. Returning from recent apps (or a browser that discarded the page) puts you back exactly where you
+      were: same screen, same filters, same half-typed forms, same unsaved voice drafts, same scroll.
+   ================================================================================================ */
+(function(){
+ 'use strict';
+ const WRITE_RE=/^(save|update|delete|add|remove|record|create|change|toggle|skip|rename|edit|mark)/i;
+ const isWrite=a=>a==='rate'||WRITE_RE.test(String(a||''));
+ const BTN='button,[role="button"],input[type="button"],input[type="submit"]';
+ /* taps that must always work and never show a spinner: navigation, dropdowns, open/close toggles, mic, dialog close */
+ const FREE='.tab,#menuToggle,[aria-expanded],.afv-control-trigger,.afv-control-menu button,.afv-date-panel button,.modal-close,.afv-edit-close,.afv-edit-cancel,.afvd-btn,#micBtn,#groceryMicBtn,#otherMicBtn,[data-afv-free]';
+ let pending=0,writes=0,lastEnd=0,lastClick=null,lastWarn=0,fromBack=false;
+ const busy=new Map(),locks=new WeakMap();
+ window.__afvTouched=false;
+ const touched=()=>{window.__afvTouched=true};
+ ['pointerdown','keydown','touchstart','wheel'].forEach(t=>window.addEventListener(t,e=>{if(e.isTrusted)touched()},{passive:true,capture:true}));
+
+ /* ---------- indicators ---------- */
+ let bar=null,pill=null,pillTimer=null;
+ function ensureUI(){
+  if(bar||!document.body)return;
+  bar=document.createElement('div');bar.className='afv-topbar';bar.setAttribute('aria-hidden','true');bar.innerHTML='<i></i>';
+  pill=document.createElement('div');pill.className='afv-busy-pill';pill.setAttribute('role','status');pill.setAttribute('aria-live','polite');pill.innerHTML='<span class="afv-spin-sm"></span><b></b>';
+  document.body.appendChild(bar);document.body.appendChild(pill);
+ }
+ function showPill(text,mode){ensureUI();clearTimeout(pillTimer);pill.querySelector('b').textContent=text;pill.className='afv-busy-pill is-on'+(mode?' '+mode:'')}
+ function hidePill(){if(pill)pill.classList.remove('is-on')}
+ function flash(text,mode){showPill(text,mode);pillTimer=setTimeout(()=>{if(!writes)hidePill()},mode==='is-bad'?2600:1100)}
+ function render(){
+  ensureUI();if(!bar)return;
+  const root=document.documentElement;
+  bar.classList.toggle('is-on',pending>0);
+  root.classList.toggle('afv-working',pending>0);root.classList.toggle('afv-saving',writes>0);
+  if(writes>0)showPill('Saving… please wait');
+ }
+
+ /* ---------- busy buttons ---------- */
+ function markBusy(btn,write){
+  if(!btn||busy.has(btn)||btn.matches(FREE))return;
+  busy.set(btn,{t:Date.now(),write});
+  btn.classList.add('afv-busy');btn.setAttribute('aria-busy','true');
+ }
+ function release(btn){
+  if(!busy.delete(btn))return;
+  btn.classList.remove('afv-busy');if(btn.isConnected)btn.removeAttribute('aria-busy');
+ }
+ setInterval(()=>{
+  if(!busy.size)return;
+  const now=Date.now();
+  busy.forEach((rec,btn)=>{
+   const idle=pending===0&&now-lastEnd>(rec.write?450:200)&&now-rec.t>500;
+   if(idle||now-rec.t>90000||!btn.isConnected)release(btn);
+  });
+ },120);
+
+ /* ---------- called by apiNetwork() for every real request ---------- */
+ window.afvBusyTrack=function(action,promise){
+  const w=isWrite(action);pending++;if(w)writes++;
+  const lc=lastClick;
+  if(lc&&Date.now()-lc.t<1500&&lc.btn.isConnected)markBusy(lc.btn,w);
+  render();
+  const end=ok=>{
+   pending=Math.max(0,pending-1);if(w)writes=Math.max(0,writes-1);lastEnd=Date.now();render();
+   if(w&&!writes){ok?flash('Done ✓','is-ok'):flash('Not saved — read the message','is-bad')}
+   else if(!pending&&!writes)hidePill();
+   saveSoon();
+  };
+  promise.then(()=>end(true),()=>end(false));
+ };
+
+ /* ---------- press feedback (instant) ---------- */
+ const closestBtn=t=>t&&t.closest?t.closest(BTN):null;
+ window.addEventListener('pointerdown',e=>{
+  const b=closestBtn(e.target);if(!b||b.disabled)return;
+  b.classList.add('afv-pressed');
+  const off=()=>b.classList.remove('afv-pressed');
+  ['pointerup','pointercancel','pointerleave'].forEach(t=>b.addEventListener(t,off,{once:true,passive:true}));
+  setTimeout(off,700);
+ },{passive:true,capture:true});
+
+ /* ---------- one tap = one action ---------- */
+ function block(e,why){
+  e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+  const now=Date.now();
+  if(why==='save'&&now-lastWarn>1500){lastWarn=now;try{showAFVToast('Saving… please wait, then tap again if needed.')}catch(_){}}
+ }
+ let gestureGuard=false;
+ window.addEventListener('click',e=>{
+  if(!e.isTrusted)return;                      /* the app's own .click() calls are never blocked */
+  const btn=closestBtn(e.target);
+  if(history.state&&history.state.afvBase)pushGuard();
+  else if(!gestureGuard){gestureGuard=true;pushGuard()}
+  if(!btn)return;
+  if(btn.matches(FREE)){lastClick=null;return}
+  const now=Date.now();
+  if(busy.has(btn)||(locks.get(btn)||0)>now)return block(e,'same');
+  if(writes>0)return block(e,'save');
+  locks.set(btn,now+450);lastClick={btn,t:now};
+  /* handlers that do not reach the network still get a short, visible "got it" */
+  btn.classList.add('afv-tapped');setTimeout(()=>btn.classList.remove('afv-tapped'),380);
+ },true);
+ window.addEventListener('submit',e=>{if(writes>0){e.preventDefault();e.stopImmediatePropagation()}},true);
+
+ /* ---------- back button: never leaves the app ---------- */
+ const tabStack=[];let curTab='voice';
+ function tabEl(t){return document.querySelector('.tab[data-tab="'+t+'"]')}
+ function goTab(t){const b=tabEl(t);if(!b)return false;fromBack=true;try{b.click()}finally{fromBack=false}curTab=t;return true}
+ document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('.tab');if(!b||fromBack)return;
+  const t=b.dataset.tab;if(t&&t!==curTab){tabStack.push(curTab);curTab=t;saveSoon()}
+ });
+ function pushGuard(){try{history.pushState({afvGuard:1},'',location.href)}catch(_){}}
+ try{history.replaceState({afvBase:1},'',location.href);pushGuard()}catch(_){}
+ const vis=el=>el&&!el.hidden&&el.getClientRects().length>0;
+ function handleBack(){
+  const nav=$('navigationDrawer');
+  const menus=[...document.querySelectorAll('.afv-control-menu,.afv-date-panel')].filter(vis);
+  if(menus.length){menus.forEach(p=>{p.hidden=true;p.removeAttribute('style')});document.querySelectorAll('.afv-control-trigger').forEach(t=>t.setAttribute('aria-expanded','false'));return}
+  const dlgs=[...document.querySelectorAll('.afvd-overlay,.afv-edit-overlay,.modal')].filter(vis);
+  if(dlgs.length){
+   const top=dlgs[dlgs.length-1];
+   const closer=top.querySelector('.modal-close,.afv-edit-close,.afv-edit-cancel,[data-afv-cancel],#cancelDeleteBtn');
+   if(closer&&!closer.disabled){closer.click();return}
+   const card=top.querySelector('.afvd-card')||top;
+   card.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+   if(top.isConnected&&vis(top))top.click();
+   return;
+  }
+  if(nav&&nav.classList.contains('is-open')){try{closeNavigation(true)}catch(_){}return}
+  if(curTab!=='voice'){goTab(tabStack.pop()||'voice');saveSoon();return}
+  /* already on the home screen: stay. Close the app from the recent-apps screen. */
+ }
+ window.addEventListener('popstate',()=>{handleBack();pushGuard()});
+
+ /* ---------- come back exactly where you were ---------- */
+ const KEY='afvUiState.v89',MAX_AGE=4*3600*1000;
+ const skipEl=el=>el.closest('.afv-edit-overlay,.afvd-overlay,.modal,.afv-date-panel,.afv-control-menu')||/^(file|password|button|submit|reset|image)$/.test(el.type);
+ function snapshot(){
+  const f={};
+  document.querySelectorAll('input[id],select[id],textarea[id]').forEach(el=>{
+   if(skipEl(el))return;
+   if(el.type==='checkbox'||el.type==='radio')f[el.id]={c:el.checked};
+   else if(String(el.value).length<2000)f[el.id]={v:el.value,d:el.type==='date'||el.type==='month'};
+  });
+  let drafts=[];try{drafts=JSON.parse(JSON.stringify(commonDrafts||[]))}catch(_){}
+  const tr=$('transcript');
+  return {t:Date.now(),day:localISO(),tab:curTab,stack:tabStack.slice(-12),y:Math.round(window.scrollY||0),f,drafts,transcript:tr?tr.textContent:''};
+ }
+ let restored=false;
+ function save(){if(!restored)return;try{localStorage.setItem(KEY,JSON.stringify(snapshot()))}catch(_){}}
+ let saveT=null;function saveSoon(){clearTimeout(saveT);saveT=setTimeout(save,350)}
+ window.saveSoon=saveSoon;
+ document.addEventListener('input',saveSoon,true);document.addEventListener('change',saveSoon,true);
+ window.addEventListener('scroll',saveSoon,{passive:true});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save()});
+ window.addEventListener('pagehide',save);document.addEventListener('freeze',save);
+ setInterval(()=>{if(document.visibilityState==='visible')save()},3000);
+
+ const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
+ function restore(){
+  let s=null;try{s=JSON.parse(localStorage.getItem(KEY)||'null')}catch(_){}
+  if(!s||!s.t||Date.now()-s.t>MAX_AGE)return;
+  const sameDay=s.day===localISO();
+  if(s.tab&&s.tab!=='voice'&&goTab(s.tab)){tabStack.splice(0,tabStack.length,...(Array.isArray(s.stack)?s.stack:[]))}
+  if(Array.isArray(s.drafts)&&s.drafts.length){try{commonDrafts=s.drafts;renderCommonDrafts();const tr=$('transcript');if(tr&&s.transcript)tr.textContent=s.transcript}catch(_){}}
+  const entries=Object.entries(s.f||{});
+  let tries=0;
+  const apply=first=>{
+   let waiting=0;
+   entries.forEach(([id,o])=>{
+    const el=$(id);if(!el)return;
+    if('c' in o){if(first&&el.checked!==o.c){el.checked=o.c;fire(el,'change')}return}
+    if(o.d&&!sameDay)return;
+    if(el.value===o.v)return;
+    if(el.tagName==='SELECT'){
+     if(![...el.options].some(op=>op.value===o.v)){waiting++;return}
+     el.value=o.v;fire(el,'change');
+    }else if(first){el.value=o.v;fire(el,'input')}
+   });
+   if(waiting&&++tries<30&&!window.__afvTouched)setTimeout(()=>apply(false),300);
+  };
+  apply(true);
+  if(s.y>40){
+   let n=0;const t=setInterval(()=>{
+    if(window.__afvTouched||++n>24){clearInterval(t);return}
+    if(document.documentElement.scrollHeight>s.y+window.innerHeight*0.6){window.scrollTo(0,s.y);clearInterval(t)}
+   },250);
+  }
+ }
+ function whenReady(){
+  const t0=Date.now();
+  const go=()=>{
+   const y=$('yearSelect');
+   if((y&&y.options.length>0)||Date.now()-t0>10000){try{restore()}finally{const arm=()=>{if(!restored){restored=true;save()}};setTimeout(arm,9000);window.addEventListener('pointerdown',arm,{once:true,capture:true,passive:true})}return}
+   setTimeout(go,200);
+  };
+  go();
+ }
+ if(document.readyState==='complete')whenReady();else window.addEventListener('load',whenReady);
 })();

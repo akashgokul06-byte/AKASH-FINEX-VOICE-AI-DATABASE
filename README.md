@@ -156,3 +156,10 @@ Each payment submission carries a request id. A retry (for example after a timeo
 
 ### Reports (Payment Centre → bottom)
 Month or whole-year filter: cash / UPI / credit / no-mode expenses (by expense date); cash / UPI / no-mode payments against dues (by actual payment date); outstanding credit; partially paid bills; bills paid in the period split by mode; full transaction ledger. `?action=verifyPayments` on the `/exec` URL runs a read-only consistency check.
+
+
+## v85 — Cash + UPI split, analytics PDF, blank month/year
+See the top of `DEPLOYMENT_GUIDE.md` for deploy steps.
+- **Split payment** (optional): ₹700 Cash + ₹300 UPI on any expense; stored in column K *Payment Split*. Reports count each part under its own mode.
+- **Analytics → EXPORT PDF** uses the on-screen filters.
+- **Blank month / year**: blank month = whole year; blank month + year = all data; month only = that month in every year.

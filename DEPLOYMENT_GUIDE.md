@@ -1,3 +1,32 @@
+# v85 — Cash + UPI split, analytics PDF, blank month/year filters
+
+**New in v85**
+1. **Split payment on every expense** (manual form, Grocery, Other, and the edit dialog): under *Payment mode* tap **＋ SPLIT BETWEEN CASH & UPI (OPTIONAL)** and enter e.g. Cash 700 + UPI 300. The whole payment selection stays optional; you can also fill only one part (the rest is shown as "not specified"). Cash + UPI can never exceed the amount, and a split cannot be combined with Credit. Choosing a normal mode closes the split.
+2. **PDF from Advanced Analytics**: new **EXPORT PDF** button (also in *12 · Reports centre*). It applies exactly the filters on the screen (period, type, categories, min/max, search).
+3. **Blank month / blank year** in both *PDF reports* and *Advanced Analytics* (Analysis period = "Month / Year"):
+   | Month | Year | Result |
+   |---|---|---|
+   | blank | chosen | whole year |
+   | blank | blank | all available data (with the other filters) |
+   | chosen | blank | that month from every year that has data |
+   | chosen | chosen | that month |
+
+**Data safety:** nothing is moved. `EXPENSES_YYYY` and `OTHER_EXPENSES_YYYY` get one new column at the end, **K = Payment Split** (added automatically on first read). Old rows stay blank there. A split expense stores mode `SPLIT` in the mode column and `{"CASH":700,"UPI":300}` in column K. A split that equals the full amount in one mode is stored as plain CASH/UPI.
+
+**Deploy order**
+1. Apps Script → replace all of `Code.gs` with the v85 file → Save.
+2. Deploy → Manage deployments → pencil → Version: **New version** → Deploy (same `/exec` URL).
+3. If Google asks for permission, run `authorizePdfServices` once.
+4. Upload `index.html`, `script.js`, `style.css`, `sw.js` to GitHub, commit. Open the app and press Ctrl+F5 once. No reinstall needed.
+
+**Notes**
+- Very large PDFs (more than 600 records, e.g. all data) show *month* and *category summaries* instead of every transaction, because Google Docs builds big tables very slowly. Narrow the filters to get a full transaction list.
+- "All data" PDFs read every year sheet and can take up to about a minute; the app waits up to ~3 minutes.
+- Voice cards still use the single payment-mode dropdown (no split). Say the amount, then edit the saved entry to add a split if needed.
+- Not tested on your live Google Sheet; tested against a mock backend in headless Chromium (split save, over-allocation guard, all four period combinations, PDF requests).
+
+---
+
 # v84 — Grocery heads (what changed, how to deploy)
 
 **New in v84:** the Grocery tab now has Head → Sub-head → Sub-sub-head (for example *Raja Mama Shop › Vegetables › Monthly bill*), with add / rename / delete under **Manage grocery heads**. Item / description is optional. Renaming a head updates every saved grocery expense and any credit due that mentions it. A head that still has saved expenses cannot be deleted (rename it instead).

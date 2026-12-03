@@ -1124,3 +1124,13 @@ html.afvd-open,html.afvd-open body{overflow:hidden}
 .pay-foot .pay-live{margin-bottom:6px}.pay-foot .afv-edit-status{min-height:0;margin:4px 0 0}
 .pay-rows{position:relative;z-index:0;isolation:isolate}
 .pay-foot{z-index:40}
+
+/* ===== v85 optional Cash + UPI split, analytics PDF ===== */
+.split-toggle{margin-top:9px}
+.split-panel{margin-top:10px;padding:12px;border:1px dashed #b9cf86;border-radius:12px;background:#f7fde8}
+.split-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.split-grid label{display:block;margin:0;font-size:10px;font-weight:900;letter-spacing:.6px}
+.split-grid input{margin-top:6px}
+.split-note{margin:9px 0 0;font-size:11px;font-weight:700;color:#4b5a1f}
+.split-note.error{color:#a2352a}
+.afv-edit-grid small.wide{grid-column:1/-1;color:var(--muted);font-size:10px}

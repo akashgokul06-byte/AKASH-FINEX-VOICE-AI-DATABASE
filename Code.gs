@@ -30,6 +30,7 @@ function doGet(e) {
       case 'rateHistory': result = getRateHistory_(); break;
       case 'editRateHistory': result = editRateHistory_(p); break;
       case 'pdfReport': result = generatePdfReport_(p); break;
+      case 'pdfAnalytics': result = pdfAnalytics_(p); break;
       case 'saveExpense': result = saveExpense_(p); break;
       case 'expenses': result = getExpenses_(Number(p.year), Number(p.month)); break;
       case 'deleteMilk': result = deleteMilk_(p); break;
@@ -218,58 +219,134 @@ function getRateHistory_() {
   return {ok:true,entries:entries};
 }
 
+/* =====================================================================
+ * v85 — period handling shared by the PDF report and the analytics PDF
+ *   year + month         -> that month
+ *   year, month blank    -> the whole year
+ *   year blank, month    -> that month in EVERY year that has data
+ *   both blank           -> everything that has data
+ * ===================================================================== */
+function availableYears_(){
+  const ys={};
+  ss_().getSheets().forEach(sh=>{const m=sh.getName().match(/^(?:(?:EXPENSES|OTHER_EXPENSES)_)?(20\d{2})$/);if(m)ys[m[1]]=1;});
+  return Object.keys(ys).map(Number).sort((a,b)=>a-b);
+}
+function periodSpec_(p,ignoreMonth){
+  const y=String(p.year===undefined?'':p.year).trim(),m=ignoreMonth?'':String(p.month===undefined?'':p.month).trim();
+  const year=y?Number(y):0,month=m?Number(m):0;
+  if(y&&!(year>=2000&&year<=2100))throw new Error('Select a valid year.');
+  if(m&&!(month>=1&&month<=12))throw new Error('Select a valid month.');
+  const years=year?[year]:availableYears_();
+  const months=month?[month]:[1,2,3,4,5,6,7,8,9,10,11,12];
+  const span=years.length?(years.length>1?years[0]+'–'+years[years.length-1]:String(years[0])):'no data';
+  const label=year&&month?MONTHS_[month-1]+' '+year:year?'Full Year '+year:month?MONTHS_[month-1]+' · every year ('+span+')':'All available data ('+span+')';
+  const slug=year&&month?year+'_'+String(month).padStart(2,'0'):year?String(year):month?'ALL_YEARS_'+MONTHS_[month-1]:'ALL_DATA';
+  return {year:year,month:month,years:years,months:months,label:label,slug:slug};
+}
+/** One pass over the sheets. Returns plain records; milk is read only for years whose milk sheet exists (never creates sheets). */
+function collectRows_(years,months,want){
+  const out=[],ss=ss_(),mset={};months.forEach(m=>mset[m]=1);
+  years.forEach(y=>{
+    if(want.milk&&ss.getSheetByName(String(y))){
+      months.forEach(m=>getMonthData_(y,m).entries.forEach(x=>out.push({date:x.date,type:'milk',category:'MILK',subcategory:'',subsubcategory:'',details:Number(x.quantity||0).toFixed(2)+' LITRES',item:'',notes:'',quantity:Number(x.quantity)||0,amount:Number(x.amount)||0})));
+    }
+    if(want.grocery){
+      const sh=ss.getSheetByName('EXPENSES_'+y);
+      if(sh&&sh.getLastRow()>1){prepareExpenseSheet_(sh,'grocery');
+        sh.getRange(2,1,sh.getLastRow()-1,10).getValues().forEach(r=>{
+          if(!(r[0] instanceof Date)||r[0].getFullYear()!==y||!mset[r[0].getMonth()+1])return;
+          out.push({date:iso_(r[0]),type:'grocery',category:String(r[1]||'GROCERY'),subcategory:String(r[8]||''),subsubcategory:String(r[9]||''),details:[r[2],r[4]].map(v=>String(v||'').trim()).filter(Boolean).join(' · '),item:String(r[2]||''),notes:String(r[4]||''),quantity:0,amount:Number(r[3])||0});
+        });}
+    }
+    if(want.other){
+      const sh=ss.getSheetByName('OTHER_EXPENSES_'+y);
+      if(sh&&sh.getLastRow()>1){prepareExpenseSheet_(sh,'other');
+        sh.getRange(2,1,sh.getLastRow()-1,10).getValues().forEach(r=>{
+          if(!(r[0] instanceof Date)||r[0].getFullYear()!==y||!mset[r[0].getMonth()+1])return;
+          out.push({date:iso_(r[0]),type:'other',category:String(r[1]||'OTHER'),subcategory:String(r[2]||''),subsubcategory:String(r[7]||''),details:String(r[3]||''),item:'',notes:'',quantity:0,amount:Number(r[4])||0});
+        });}
+    }
+  });
+  return out;
+}
+const AFV_TYPE_NAME_={milk:'Milk',grocery:'Grocery',other:'Other'};
+function pdfRow_(r){
+  const cat=[r.category,r.subcategory,r.subsubcategory].filter(Boolean).join(' / ');
+  if(r.type==='milk')return [r.date,'Milk','Milk purchase',r.quantity.toFixed(2)+' L','₹'+(r.quantity?r.amount/r.quantity:0).toFixed(2)+'/L',r.amount];
+  return [r.date,AFV_TYPE_NAME_[r.type]+' · '+cat,r.details,'','',r.amount];
+}
+function finishPdf_(title,fileBase,o){
+  let doc;
+  try {
+    doc=DocumentApp.create(title);
+    buildThemedReport_(doc,o);
+    doc.saveAndClose();
+    const pdf=DriveApp.getFileById(doc.getId()).getAs(MimeType.PDF).setName(fileBase+'.pdf');
+    const encoded=Utilities.base64Encode(pdf.getBytes());
+    DriveApp.getFileById(doc.getId()).setTrashed(true);
+    return {ok:true,filename:pdf.getName(),mimeType:'application/pdf',base64:encoded,recordCount:o.rows.length,total:o.total};
+  } catch(err) {
+    if(doc) { try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch(cleanErr) {} }
+    throw new Error('PDF creation failed: '+(err&&err.message?err.message:String(err)));
+  }
+}
 function generatePdfReport_(p) {
   const type=String(p.reportType||'combined');
-  const year=Number(p.year), month=Number(p.month);
-  if(!(year>=2000&&year<=2100)) throw new Error('Select a valid report year.');
-  if(type!=='annual') validatePeriod_(year,month);
+  const per=periodSpec_(p,type==='annual');
   const main=String(p.mainCategory||'').trim().toLowerCase();
   const sub=String(p.subcategory||'').trim().toLowerCase();
   const subsub=String(p.subsubcategory||'').trim().toLowerCase();
   const keyword=String(p.filter||'').trim().toLowerCase();
   if(type==='filtered'&&!main&&!sub&&!subsub&&!keyword) throw new Error('Choose a category, place or keyword filter.');
+  const milkOn=type==='milk'||type==='combined'||type==='annual'||(type==='filtered'&&keyword&&('milk'.includes(keyword)||keyword.includes('milk')));
+  const groceryOn=type==='grocery'||type==='combined'||type==='annual'||type==='filtered';
+  const otherOn=type==='other'||type==='combined'||type==='annual'||type==='filtered';
+  const src=collectRows_(per.years,per.months,{milk:milkOn,grocery:groceryOn,other:otherOn});
   const rows=[];
-  const add=(date,category,description,qty,rate,amount)=>rows.push([date,category,description,qty||'',rate||'',Number(amount)||0]);
-  const monthLabel=type==='annual'?'Full Year '+year:MONTHS_[month-1]+' '+year;
-  const months=type==='annual'?Array.from({length:12},(_,i)=>i+1):[month];
-  if(type==='milk'||type==='combined'||type==='annual'||(type==='filtered'&&keyword&&('milk'.includes(keyword)||keyword.includes('milk')))){
-    months.forEach(m=>getMonthData_(year,m).entries.forEach(x=>{
-      if(type!=='filtered'||keyword.includes('milk')||'milk'.includes(keyword)) add(x.date,'Milk','Milk purchase',x.quantity.toFixed(2)+' L','₹'+(x.quantity?x.amount/x.quantity:0).toFixed(2)+'/L',x.amount);
-    }));
-  }
-  if(type==='grocery'||type==='combined'||type==='annual'||type==='filtered'){
-    months.forEach(m=>getExpenses_(year,m).entries.forEach(x=>{
+  src.forEach(x=>{
+    if(x.type==='milk'){rows.push(pdfRow_(x));return;}
+    if(x.type==='grocery'){
       const hay=[x.category,x.item,x.notes].join(' ').toLowerCase();
       if(type!=='filtered'||(!main&&!sub&&!subsub&&keyword&&hay.includes(keyword)))
-        add(x.date,'Grocery · '+x.category,x.item+(x.notes?' — '+x.notes:''),'','',x.amount);
-    }));
-  }
-  if(type==='other'||type==='combined'||type==='annual'||type==='filtered'){
-    months.forEach(m=>getOtherExpenses_(year,m).entries.forEach(x=>{
-      const cat=[x.head,x.subhead,x.subsubhead].filter(Boolean).join(' / ');
-      const hierarchyMatch=(!main||x.head.toLowerCase()===main)&&(!sub||x.subhead.toLowerCase()===sub)&&(!subsub||x.subsubhead.toLowerCase()===subsub);
-      const keywordMatch=!keyword||[cat,x.description].join(' ').toLowerCase().includes(keyword);
-      if(type!=='filtered'||(hierarchyMatch&&keywordMatch))
-        add(x.date,'Other · '+cat,x.description,'','',x.amount);
-    }));
-  }
+        rows.push([x.date,'Grocery · '+x.category,x.item+(x.notes?' — '+x.notes:''),'','',x.amount]);
+      return;
+    }
+    const cat=[x.category,x.subcategory,x.subsubcategory].filter(Boolean).join(' / ');
+    const hierarchyMatch=(!main||x.category.toLowerCase()===main)&&(!sub||x.subcategory.toLowerCase()===sub)&&(!subsub||x.subsubcategory.toLowerCase()===subsub);
+    const keywordMatch=!keyword||[cat,x.details].join(' ').toLowerCase().includes(keyword);
+    if(type!=='filtered'||(hierarchyMatch&&keywordMatch))rows.push([x.date,'Other · '+cat,x.details,'','',x.amount]);
+  });
   rows.sort((a,b)=>a[0].localeCompare(b[0]));
   const total=rows.reduce((s,r)=>s+r[5],0);
   const filterLabel=[p.mainCategory,p.subcategory,p.subsubcategory,p.filter].filter(Boolean).join(' / ');
-  const title='AFV AI Report - '+type+' - '+(type==='annual'?year:year+'-'+String(month).padStart(2,'0'));
-  let doc;
-  try {
-    doc=DocumentApp.create(title);
-    buildThemedReport_(doc,{type:type,monthLabel:monthLabel,filterLabel:filterLabel,rows:rows,total:total});
-    doc.saveAndClose();
-    const pdf=DriveApp.getFileById(doc.getId()).getAs(MimeType.PDF).setName('AFV_AI_'+type+'_'+(type==='annual'?year:year+'_'+String(month).padStart(2,'0'))+'.pdf');
-    const encoded=Utilities.base64Encode(pdf.getBytes());
-    DriveApp.getFileById(doc.getId()).setTrashed(true);
-    return {ok:true,filename:pdf.getName(),mimeType:'application/pdf',base64:encoded,recordCount:rows.length,total:total};
-  } catch(err) {
-    if(doc) { try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch(cleanErr) {} }
-    throw new Error('PDF creation failed: '+(err&&err.message?err.message:String(err)));
+  const names={milk:'MILK REPORT',grocery:'GROCERY REPORT',other:'OTHER EXPENSES REPORT',combined:per.month&&per.year?'COMPLETE MONTHLY REPORT':'COMPLETE EXPENSE REPORT',filtered:'FILTERED REPORT',annual:per.year?'FULL YEAR REPORT':'ALL YEARS REPORT'};
+  return finishPdf_('AFV AI Report - '+type+' - '+per.slug,'AFV_AI_'+type+'_'+per.slug,{type:type,title:names[type],monthLabel:per.label,filterLabel:filterLabel,rows:rows,total:total});
+}
+
+/** Analytics → PDF. Applies exactly the filters the Advanced Analytics screen uses, on the server. */
+function pdfAnalytics_(p){
+  const mode=String(p.mode||'month');
+  let years,months,per,start='0000-01-01',end='9999-12-31',label;
+  if(mode==='range'){
+    start=String(p.start||'');end=String(p.end||'');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||start>end)throw new Error('Choose a valid date range.');
+    const y1=Number(start.slice(0,4)),y2=Number(end.slice(0,4));
+    years=availableYears_().filter(y=>y>=y1&&y<=y2);months=[1,2,3,4,5,6,7,8,9,10,11,12];per={slug:start+'_to_'+end};label=start.split('-').reverse().join('-')+' to '+end.split('-').reverse().join('-');
+  }else{
+    per=periodSpec_(mode==='all'?{}:{year:p.year,month:mode==='year'?'':p.month});years=per.years;months=per.months;label=per.label;
   }
+  const type=String(p.type||'all'),cat=String(p.category||''),sub=String(p.subcategory||''),subsub=String(p.subsubcategory||''),q=String(p.q||'').trim().toLowerCase();
+  const min=p.min===undefined||p.min===''?null:Number(p.min),max=p.max===undefined||p.max===''?null:Number(p.max);
+  const src=collectRows_(years,months,{milk:type==='all'||type==='milk',grocery:type==='all'||type==='grocery',other:type==='all'||type==='other'})
+    .filter(r=>r.date>=start&&r.date<=end&&(!cat||r.category===cat)&&(!sub||r.subcategory===sub)&&(!subsub||r.subsubcategory===subsub)
+      &&(!q||(r.category+' '+r.subcategory+' '+r.subsubcategory+' '+r.details+' '+r.type).toLowerCase().includes(q))
+      &&(min===null||r.amount>=min)&&(max===null||r.amount<=max));
+  const rows=src.map(pdfRow_).sort((a,b)=>a[0].localeCompare(b[0]));
+  const total=rows.reduce((s,r)=>s+r[5],0);
+  const f=[];
+  if(type!=='all')f.push('Type: '+type);if(cat)f.push(cat);if(sub)f.push(sub);if(subsub)f.push(subsub);if(q)f.push('"'+q+'"');
+  if(min!==null)f.push('min ₹'+min);if(max!==null)f.push('max ₹'+max);
+  return finishPdf_('AFV AI Analytics - '+per.slug,'AFV_AI_Analytics_'+per.slug,{type:'analytics',title:'ANALYTICS REPORT',monthLabel:label,filterLabel:f.join(' / '),rows:rows,total:total});
 }
 
 /* ---------- Themed PDF (black / radium-green, with the AFV logo) ---------- */
@@ -308,11 +385,11 @@ function buildThemedReport_(doc,o){
   const rc=rule.getCell(0,0);rc.setBackgroundColor(LIME).setPaddingTop(2).setPaddingBottom(2);rc.editAsText().setFontSize(2);
 
   // ---- Title + period ----
-  const reportName={milk:'MILK REPORT',grocery:'GROCERY REPORT',other:'OTHER EXPENSES REPORT',combined:'COMPLETE MONTHLY REPORT',filtered:'FILTERED REPORT',annual:'FULL YEAR REPORT'}[o.type]||'EXPENSE REPORT';
+  const reportName=o.title||{milk:'MILK REPORT',grocery:'GROCERY REPORT',other:'OTHER EXPENSES REPORT',combined:'COMPLETE MONTHLY REPORT',filtered:'FILTERED REPORT',annual:'FULL YEAR REPORT'}[o.type]||'EXPENSE REPORT';
   const t1=body.appendParagraph(reportName);t1.editAsText().setFontFamily(FONT).setFontSize(17).setBold(true).setForegroundColor(INK);t1.setSpacingBefore(16).setSpacingAfter(2);
   const gen=Utilities.formatDate(new Date(),Session.getScriptTimeZone(),'dd-MM-yyyy HH:mm');
-  const t2=body.appendParagraph(o.monthLabel.toUpperCase()+'   ·   GENERATED '+gen);t2.editAsText().setFontFamily(FONT).setFontSize(8.5).setBold(true).setForegroundColor(MUTED);t2.setSpacingAfter(o.type==='filtered'?2:10);
-  if(o.type==='filtered'){const t3=body.appendParagraph('FILTERS: '+o.filterLabel);t3.editAsText().setFontFamily(FONT).setFontSize(8.5).setForegroundColor(MUTED);t3.setSpacingAfter(10);}
+  const t2=body.appendParagraph(o.monthLabel.toUpperCase()+'   ·   GENERATED '+gen);t2.editAsText().setFontFamily(FONT).setFontSize(8.5).setBold(true).setForegroundColor(MUTED);t2.setSpacingAfter(o.filterLabel?2:10);
+  if(o.filterLabel){const t3=body.appendParagraph('FILTERS: '+o.filterLabel);t3.editAsText().setFontFamily(FONT).setFontSize(8.5).setForegroundColor(MUTED);t3.setSpacingAfter(10);}
 
   // ---- KPI cards ----
   const sums={};o.rows.forEach(r=>{const k=String(r[1]).split(' · ')[0];sums[k]=(sums[k]||0)+r[5];});
@@ -335,7 +412,22 @@ function buildThemedReport_(doc,o){
     }
   }
 
-  // ---- Detail table ----
+  // ---- Detail table (or, for very large reports, month and category summaries) ----
+  const BIG=600;
+  if(o.rows.length>BIG){
+    const note=body.appendParagraph('This report covers '+o.rows.length+' records, so the transactions are shown as summaries. Narrow the period or the filters to get a full transaction list.');
+    note.editAsText().setFontFamily(FONT).setFontSize(8.5).setForegroundColor(MUTED);note.setSpacingBefore(12).setSpacingAfter(2);
+    const group=(title,keyFn,limit)=>{
+      const m={},c={};o.rows.forEach(r=>{const k=keyFn(r);m[k]=(m[k]||0)+r[5];c[k]=(c[k]||0)+1;});
+      let ks=Object.keys(m).sort(title==='BY MONTH'?undefined:(a,b)=>m[b]-m[a]);if(limit)ks=ks.slice(0,limit);
+      const hp=body.appendParagraph('SPENDING '+title);hp.editAsText().setFontFamily(FONT).setFontSize(9).setBold(true).setForegroundColor(INK);hp.setSpacingBefore(14).setSpacingAfter(4);
+      const t=body.appendTable([[title==='BY MONTH'?'MONTH':'CATEGORY','RECORDS','AMOUNT']].concat(ks.map(k=>[title==='BY MONTH'?MONTHS_[Number(k.slice(5,7))-1]+' '+k.slice(0,4):k,String(c[k]),money(m[k])])));
+      t.setBorderColor(LINE).setBorderWidth(0.5);t.setColumnWidth(0,W-230).setColumnWidth(1,70).setColumnWidth(2,160);
+      for(let c2=0;c2<3;c2++)paint(t.getCell(0,c2),INK,LIME,8,true,c2===0?L:R);
+      for(let r=1;r<=ks.length;r++)for(let c2=0;c2<3;c2++)paint(t.getCell(r,c2),r%2?'#FFFFFF':ZEBRA,INK,8.5,c2===2,c2===0?L:R);
+    };
+    group('BY MONTH',r=>String(r[0]).slice(0,7));group('BY CATEGORY',r=>String(r[1]),40);
+  }else{
   const dp=body.appendParagraph('TRANSACTIONS');dp.editAsText().setFontFamily(FONT).setFontSize(9).setBold(true).setForegroundColor(INK);dp.setSpacingBefore(14).setSpacingAfter(4);
   const data=[['DATE','CATEGORY','DESCRIPTION','QTY','RATE','AMOUNT']];
   const dmy=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?s.slice(8,10)+'-'+s.slice(5,7)+'-'+s.slice(0,4):s;
@@ -346,6 +438,8 @@ function buildThemedReport_(doc,o){
   [64,112,150,48,52,101].forEach((w,i)=>tb.setColumnWidth(i,w));
   for(let c=0;c<6;c++)paint(tb.getCell(0,c),INK,LIME,8,true,c===5?R:L);
   for(let r=1;r<data.length;r++)for(let c=0;c<6;c++)paint(tb.getCell(r,c),r%2?'#FFFFFF':ZEBRA,c===5?INK:'#2A3128',8.5,c===5,c===5?R:L);
+
+  }
 
   // ---- Grand total bar + footer ----
   const tt=body.appendTable([['GRAND TOTAL  ·  '+o.rows.length+' RECORD'+(o.rows.length===1?'':'S'),money(o.total)]]);
@@ -486,24 +580,24 @@ function saveExpense_(p) {
   if(subsub&&!sub) throw new Error('Choose a sub-head before a sub-sub-head.');
   if(item.length>100) throw new Error('The item / description can be at most 100 characters.');
   if(!(amount>0)||amount>10000000) throw new Error('Enter a valid expense amount.');
-  const mode=modeOf_(p.paymentMode,PAY_MODES_);
+  const mode0=modeOf_(p.paymentMode,PAY_MODES_),rm=resolveMode_(mode0,splitOf_(p,r2_(amount)),r2_(amount)),mode=rm.mode;
   return withLock_(25000,()=>{
     const path=ensureGroceryPath_(category,sub,subsub);
     const sh=expenseYearSheet_(date.getFullYear()),created=new Date(),value=r2_(amount),id='GROCERY-'+Utilities.getUuid();
-    sh.appendRow([date,path.head,item,value,notes,created,id,mode,path.sub,path.subsub]);
+    sh.appendRow([date,path.head,item,value,notes,created,id,mode,path.sub,path.subsub,rm.cell]);
     // Only a genuine credit purchase creates a due. Cash, UPI and "not specified" never do.
     if(mode==='CREDIT')createDue_('GROCERY',date,groceryDesc_(path.head,path.sub,path.subsub,item),value,id,path.head,grocerySubLabel_(path.sub,path.subsub));
-    return {ok:true,message:mode==='CREDIT'?'Expense saved as a credit purchase — pending due created.':'Expense saved.',date:iso_(date),category:path.head,subcategory:path.sub,subsubcategory:path.subsub,item:item,amount:value,paymentMode:mode,expenseId:id};
+    return {ok:true,message:mode==='CREDIT'?'Expense saved as a credit purchase — pending due created.':'Expense saved.',date:iso_(date),category:path.head,subcategory:path.sub,subsubcategory:path.subsub,item:item,amount:value,paymentMode:mode,paymentSplit:rm.cell?parseSplit_(rm.cell):null,expenseId:id};
   });
 }
 function getExpenses_(year,month) {
   validatePeriod_(year,month);const sh=ss_().getSheetByName('EXPENSES_'+year);
   if(!sh||sh.getLastRow()<2)return {ok:true,year:year,month:month,entries:[],totalExpense:0,entryCount:0};
   prepareExpenseSheet_(sh,'grocery');
-  const rows=sh.getRange(2,1,sh.getLastRow()-1,10).getValues(),dues=dueMap_();
+  const rows=sh.getRange(2,1,sh.getLastRow()-1,11).getValues(),dues=dueMap_();
   const entries=rows.map((r,i)=>({r:r,rowIndex:i+2})).filter(x=>x.r[0] instanceof Date&&x.r[0].getFullYear()===year&&x.r[0].getMonth()+1===month)
     .map(x=>{const mode=String(x.r[7]||'').toUpperCase(),d=mode==='CREDIT'?dues[String(x.r[6])]:null;
-      return {date:iso_(x.r[0]),category:String(x.r[1]),subcategory:String(x.r[8]||''),subsubcategory:String(x.r[9]||''),item:String(x.r[2]||''),amount:Number(x.r[3])||0,notes:String(x.r[4]||''),rowIndex:x.rowIndex,expenseId:String(x.r[6]||''),paymentMode:mode,
+      return {date:iso_(x.r[0]),category:String(x.r[1]),subcategory:String(x.r[8]||''),subsubcategory:String(x.r[9]||''),item:String(x.r[2]||''),amount:Number(x.r[3])||0,notes:String(x.r[4]||''),rowIndex:x.rowIndex,expenseId:String(x.r[6]||''),paymentMode:mode,paymentSplit:mode==='SPLIT'?parseSplit_(x.r[10]):null,
         dueStatus:d?d.status:'',dueBalance:d?d.balance:0,duePaid:d?d.paid:0};})
     .sort((a,b)=>b.date.localeCompare(a.date));
   return {ok:true,year:year,month:month,entries:entries,totalExpense:entries.reduce((s,x)=>s+x.amount,0),entryCount:entries.length};
@@ -561,23 +655,23 @@ function saveOtherExpense_(p) {
   const setup=getOtherSetup_(),h=setup.heads.find(x=>x.name.toLowerCase()===head.toLowerCase());if(!h)throw new Error('Main category not found.');
   if(sub&&!h.subheads.some(x=>x.name.toLowerCase()===sub.toLowerCase()))throw new Error('Subcategory does not belong to this main category.');
   if(subsub){const s=h.subheads.find(x=>x.name.toLowerCase()===sub.toLowerCase());if(!s||!s.subsubheads.some(x=>x.toLowerCase()===subsub.toLowerCase()))throw new Error('Sub-subcategory does not belong to this subcategory.');}
-  const mode=modeOf_(p.paymentMode,PAY_MODES_);
+  const mode0=modeOf_(p.paymentMode,PAY_MODES_),rm=resolveMode_(mode0,splitOf_(p,r2_(amount)),r2_(amount)),mode=rm.mode;
   return withLock_(25000,()=>{
     const sh=otherExpenseSheet_(date.getFullYear()),value=r2_(amount),created=new Date(),id='OTHER-'+Utilities.getUuid();
-    sh.appendRow([date,h.name,sub,caption,value,created,Utilities.formatDate(date,Session.getScriptTimeZone(),'yyyy-MM'),subsub,id,mode]);
+    sh.appendRow([date,h.name,sub,caption,value,created,Utilities.formatDate(date,Session.getScriptTimeZone(),'yyyy-MM'),subsub,id,mode,rm.cell]);
     if(mode==='CREDIT')createDue_('OTHER',date,[h.name,sub,subsub,caption].filter(Boolean).join(' · '),value,id,h.name,[sub,subsub].filter(Boolean).join(' / '));
-    return {ok:true,message:mode==='CREDIT'?'Other expense saved as credit — pending due created.':'Other expense saved.',date:iso_(date),head:h.name,subhead:sub,subsubhead:subsub,description:caption,amount:value,paymentMode:mode,expenseId:id};
+    return {ok:true,message:mode==='CREDIT'?'Other expense saved as credit — pending due created.':'Other expense saved.',date:iso_(date),head:h.name,subhead:sub,subsubhead:subsub,description:caption,amount:value,paymentMode:mode,paymentSplit:rm.cell?parseSplit_(rm.cell):null,expenseId:id};
   });
 }
 function getOtherExpenses_(year,month) {
   validatePeriod_(year,month);const sh=ss_().getSheetByName('OTHER_EXPENSES_'+year);
   if(!sh||sh.getLastRow()<2)return {ok:true,year:year,month:month,entries:[],totalExpense:0,entryCount:0};
   prepareExpenseSheet_(sh,'other');
-  const rows=sh.getRange(2,1,sh.getLastRow()-1,10).getValues(),dues=dueMap_();
+  const rows=sh.getRange(2,1,sh.getLastRow()-1,11).getValues(),dues=dueMap_();
   const entries=rows.map((r,i)=>({r:r,rowIndex:i+2})).filter(x=>x.r[0] instanceof Date&&x.r[0].getFullYear()===year&&x.r[0].getMonth()+1===month)
     .map(x=>{const mode=String(x.r[9]||'').toUpperCase(),d=mode==='CREDIT'?dues[String(x.r[8])]:null;
       return {date:iso_(x.r[0]),head:String(x.r[1]),subhead:String(x.r[2]||''),description:String(x.r[3]||''),amount:Number(x.r[4])||0,rowIndex:x.rowIndex,subsubhead:String(x.r[7]||''),
-        expenseId:String(x.r[8]||''),paymentMode:mode,dueStatus:d?d.status:'',dueBalance:d?d.balance:0,duePaid:d?d.paid:0};})
+        expenseId:String(x.r[8]||''),paymentMode:mode,paymentSplit:mode==='SPLIT'?parseSplit_(x.r[10]):null,dueStatus:d?d.status:'',dueBalance:d?d.balance:0,duePaid:d?d.paid:0};})
     .sort((a,b)=>b.date.localeCompare(a.date));
   return {ok:true,year:year,month:month,entries:entries,totalExpense:entries.reduce((s,x)=>s+x.amount,0),entryCount:entries.length};
 }
@@ -683,7 +777,25 @@ function modeOf_(v,allowed){
   if(allowed.indexOf(m)<0)throw new Error(allowed.indexOf('CREDIT')<0&&m==='CREDIT'?'Credit cannot be used to settle a due. Choose Cash or UPI, or leave the mode empty.':'Invalid payment mode. Use Cash, UPI'+(allowed.indexOf('CREDIT')>=0?', Credit':'')+' or leave it empty.');
   return m;
 }
-function exCols_(type){return type==='grocery'?{width:6,id:7,mode:8,prefix:'GROCERY',amt:3}:{width:8,id:9,mode:10,prefix:'OTHER',amt:4};}
+function exCols_(type){return type==='grocery'?{width:6,id:7,mode:8,split:11,prefix:'GROCERY',amt:3}:{width:8,id:9,mode:10,split:11,prefix:'OTHER',amt:4};}
+/** v85 — optional multi-mode payment, e.g. ₹700 Cash + ₹300 UPI. Stored as mode 'SPLIT' + JSON in column K. */
+function splitOf_(p,amount){
+  if(p.splitCash===undefined&&p.splitUpi===undefined)return null;           // not supplied -> caller keeps what is stored
+  const cash=r2_(Number(p.splitCash)||0),upi=r2_(Number(p.splitUpi)||0);
+  if(cash<0||upi<0)throw new Error('Split amounts cannot be negative.');
+  if(cash+upi>amount+0.004)throw new Error('Cash ₹'+cash.toFixed(2)+' + UPI ₹'+upi.toFixed(2)+' is more than the expense amount ₹'+r2_(amount).toFixed(2)+'.');
+  return {cash:cash,upi:upi};
+}
+function splitJson_(sp){return (sp&&sp.cash>0&&sp.upi>0)||(sp&&(sp.cash>0||sp.upi>0))?JSON.stringify({CASH:sp.cash||0,UPI:sp.upi||0}):'';}
+function parseSplit_(v){try{const o=JSON.parse(String(v||''));return {cash:Number(o.CASH)||0,upi:Number(o.UPI)||0};}catch(e){return {cash:0,upi:0};}}
+/** Turns the chosen mode + optional split into the {mode, splitCell} pair to store. Credit can never be combined with a split. */
+function resolveMode_(mode,sp,amount){
+  if(!sp||(sp.cash<=0&&sp.upi<=0))return {mode:mode,cell:''};
+  if(mode==='CREDIT')throw new Error('Credit cannot be combined with a Cash/UPI split. Choose either Credit or a Cash/UPI split.');
+  if(sp.cash>0&&sp.upi<=0&&Math.abs(sp.cash-amount)<0.005)return {mode:'CASH',cell:''};
+  if(sp.upi>0&&sp.cash<=0&&Math.abs(sp.upi-amount)<0.005)return {mode:'UPI',cell:''};
+  return {mode:'SPLIT',cell:splitJson_(sp)};
+}
 /** Adds Expense ID + Payment Mode columns to an expense sheet and back-fills them once.
  *  Old rows keep the key their credit due already uses, so no due is orphaned or duplicated.
  *  A back-filled row is marked CREDIT only when a due exists for it; otherwise its mode stays blank (unknown). */
@@ -693,6 +805,8 @@ function prepareExpenseSheet_(sh,type){
     const g=sh.getRange(1,9,1,2).getDisplayValues()[0];
     if(g[0]!=='Sub-category'||g[1]!=='Sub-subcategory')ensureHeaders_(sh,9,['Sub-category','Sub-subcategory']);
   }
+  if(sh.getMaxColumns()<11)sh.insertColumnsAfter(sh.getMaxColumns(),11-sh.getMaxColumns());
+  if(String(sh.getRange(1,11).getDisplayValue()||'')!=='Payment Split')ensureHeaders_(sh,11,['Payment Split']);
   const c=exCols_(type),n=sh.getLastRow();
   const h=sh.getRange(1,c.id,1,2).getDisplayValues()[0],needHdr=h[0]!=='Expense ID'||h[1]!=='Payment Mode';
   if(type==='other'&&String(sh.getRange(1,8).getValue()||'')==='')ensureHeaders_(sh,8,['Sub-subcategory']);
@@ -868,8 +982,13 @@ function paymentReport_(y,m){
   [['grocery','EXPENSES_'],['other','OTHER_EXPENSES_']].forEach(a=>{
     const sh=ss_().getSheetByName(a[1]+y);if(!sh||sh.getLastRow()<2)return;
     prepareExpenseSheet_(sh,a[0]);const c=exCols_(a[0]);
-    sh.getRange(2,1,sh.getLastRow()-1,c.mode).getValues().forEach(r=>{
-      if(!inP(r[0]))return;const amt=Number(r[c.amt])||0,mo=String(r[c.mode-1]||'').toUpperCase(),b=ex[mo]||ex[''];b.total=r2_(b.total+amt);b.count++;
+    sh.getRange(2,1,sh.getLastRow()-1,c.split).getValues().forEach(r=>{
+      if(!inP(r[0]))return;const amt=Number(r[c.amt])||0,mo=String(r[c.mode-1]||'').toUpperCase();
+      if(mo==='SPLIT'){const sp=parseSplit_(r[c.split-1]),rest=r2_(amt-sp.cash-sp.upi);
+        if(sp.cash>0){ex.CASH.total=r2_(ex.CASH.total+sp.cash);ex.CASH.count++;}
+        if(sp.upi>0){ex.UPI.total=r2_(ex.UPI.total+sp.upi);ex.UPI.count++;}
+        if(rest>0.004){ex[''].total=r2_(ex[''].total+rest);ex[''].count++;}return;}
+      const b=ex[mo]||ex[''];b.total=r2_(b.total+amt);b.count++;
     });
   });
   const pay={CASH:bucket(),UPI:bucket(),'':bucket()},tx=allTxns_().filter(x=>inS(x.paymentDate)),bills={};
@@ -1219,7 +1338,15 @@ function updateLedgerRow_(type,p){
   return withLock_(25000,()=>{
     const c=exCols_(type),value=r2_(amount);prepareExpenseSheet_(s,type);
     const key=dueKeyForRow_(type,s,row),oldMode=String(s.getRange(row,c.mode).getValue()||'').toUpperCase();
-    const mode=p.paymentMode===undefined?oldMode:modeOf_(p.paymentMode,PAY_MODES_);
+    const spIn=splitOf_(p,value);
+    let mode=oldMode,splitCell='';
+    if(p.paymentMode!==undefined)mode=modeOf_(p.paymentMode,PAY_MODES_);
+    if(spIn){const rm=resolveMode_(mode,spIn,value);mode=rm.mode;splitCell=rm.cell;}
+    else if(mode==='SPLIT'){ // amount/other fields edited, split left as stored
+      const old=parseSplit_(s.getRange(row,c.split).getValue());
+      if(old.cash+old.upi>value+0.004)throw new Error('This expense has a Cash/UPI split of ₹'+r2_(old.cash+old.upi).toFixed(2)+'. Lower the split before reducing the amount below it.');
+      splitCell=s.getRange(row,c.split).getValue();
+    }
     const due=key?dueMap_()[key]:null,paid=due?due.paid:0;
     if(paid>0.004&&mode!=='CREDIT')throw new Error('This credit purchase already has ₹'+paid.toFixed(2)+' of payments recorded, so it must stay as Credit. Delete the expense to remove it together with its payments.');
     if(paid>0.004&&value<paid-0.004)throw new Error('The amount cannot be lower than the ₹'+paid.toFixed(2)+' already paid against this credit purchase.');
@@ -1236,7 +1363,7 @@ function updateLedgerRow_(type,p){
       s.getRange(row,1,1,8).setValues([[date,p.head,p.subhead,p.description,value,s.getRange(row,6).getValue(),Utilities.formatDate(date,Session.getScriptTimeZone(),'yyyy-MM'),p.subsubhead||'']]);
       desc=[p.head,p.subhead,p.subsubhead,p.description].filter(Boolean).join(' · ');head=String(p.head||'');sub=[p.subhead,p.subsubhead].filter(Boolean).join(' / ');
     }
-    s.getRange(row,c.mode).setValue(mode);
+    s.getRange(row,c.mode).setValue(mode);s.getRange(row,c.split).setValue(splitCell||'');
     if(mode==='CREDIT'){
       if(due)updateDueForRow_(type,s,row,date,desc,value,head,sub);
       else createDue_(type==='grocery'?'GROCERY':'OTHER',date,desc,value,key,head,sub);

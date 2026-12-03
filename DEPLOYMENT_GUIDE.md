@@ -1,0 +1,77 @@
+# AFV FINEX v83 — Deployment & reinstall guide
+
+> I could not push to GitHub or open your live Google Sheet from here. Everything below is for you to apply.
+> Local test results are in "What was and was not tested" at the end.
+
+## 0. Why FINEX opened DriveLog (most likely cause)
+The old manifest had `"id": "./"`. A manifest `id` is resolved against the **origin**, not the folder, so it became
+`https://<your-user>.github.io/` — the same identity for every app hosted on that GitHub Pages origin.
+Chrome identifies an installed app by this id, so when you installed FINEX it matched the already-installed app on the same origin and launched that one.
+New `id`: `/AKASH-FINEX-VOICE-AI-DATABASE/`. (It only needs to be unique and stable; it doesn't have to match the real URL.)
+I could not see DriveLog's manifest. If DriveLog also uses `"id": "./"`, FINEX's new id still makes FINEX distinct; DriveLog is not touched.
+
+## 1. Back up the spreadsheet (2 minutes)
+Google Sheets → **File → Make a copy**. The upgrade only adds columns/sheets, but keep a copy.
+
+## 2. Deploy the Apps Script backend
+1. Open the spreadsheet → **Extensions → Apps Script**.
+2. Select all of `Code.gs`, delete, paste the new `Code.gs`, **Save**.
+3. **Deploy → Manage deployments → ✎ (Edit) on the existing deployment → Version: New version → Deploy.**
+   Keep the same deployment so the `/exec` URL — already in `script.js` — does not change.
+4. Open `YOUR_EXEC_URL?action=verifyPayments` in a browser tab. First run triggers the one-time migration. You should see
+   `{"ok":true,...,"message":"All payments are consistent."}`.
+   If Google asks to authorise, approve (same account as before).
+5. Open the app, then visit **Grocery**, **Other**, and **Payment centre** once (this upgrades each year's expense sheet the first time it is read). In the spreadsheet confirm: new sheet **AFV_PAYMENT_TXNS**; `EXPENSES_YYYY` has Expense ID + Payment Mode in G:H; `OTHER_EXPENSES_YYYY` in I:J.
+   Old rows with a credit due now say CREDIT; other old rows have a blank mode — expected. Repeat for each older year you want to browse (it happens automatically when you open that month).
+
+## 3. Publish the front end (GitHub)
+Replace these files in the FINEX repository root with the supplied ones, then commit:
+`index.html`, `script.js`, `style.css`, `Code.gs` (kept for reference), `manifest.webmanifest`, `sw.js`, `README.md`
+(icons are unchanged). Via web: **Add file → Upload files** → commit to `main`. Via git:
+```
+git add index.html script.js style.css Code.gs manifest.webmanifest sw.js README.md DEPLOYMENT_GUIDE.md
+git commit -m "v83: payment modes, split payments, payment ledger, independent PWA identity"
+git push
+```
+Wait ~1–2 minutes for GitHub Pages, then open the FINEX URL in a Chrome tab and press **Ctrl+Shift+R**.
+Do not edit or redeploy the DriveLog repository.
+
+## 4. Reinstall FINEX on Windows 7 / Chrome 109 (do this once)
+The old install is registered under the old id, so it must be removed first. **Be careful to remove only FINEX.**
+1. Close the FINEX/DriveLog windows.
+2. Chrome → address bar `chrome://apps` → right-click **AKASH FINEX VOICE AI** (AFV icon) → **Remove from Chrome**. Do not touch DriveLog.
+3. Unpin/delete the old FINEX taskbar/desktop/Start-menu shortcut.
+4. Do **not** use "Clear all site data" for github.io — DriveLog shares that origin and would lose its data.
+   Instead, with the FINEX page open press **F12 → Application → Service Workers**, find the entry whose scope ends in `/AKASH-FINEX-VOICE-AI-DATABASE/` → **Unregister**.
+5. Open the FINEX page in a normal Chrome tab → **Ctrl+Shift+R**.
+6. Chrome menu ⋮ → **Install AKASH FINEX VOICE AI…** (or the install icon at the right end of the address bar). Confirm.
+   Use *Install*, not "Create shortcut".
+7. Pin the new window's taskbar icon. Window title should read **AKASH FINEX VOICE AI**, icon = AFV logo.
+8. Verify identity: in the FINEX tab F12 → Application → **Manifest** → *Identity → id* shows `…github.io/AKASH-FINEX-VOICE-AI-DATABASE/`.
+   Open DriveLog from its own shortcut — it should still open DriveLog, and FINEX from its shortcut should open FINEX.
+   `chrome://apps` should list two separate apps.
+
+## 5. Live test checklist (about 10 minutes — please run these; I have not run them on your live site)
+1. Grocery → ₹500, mode **Cash** → saved; Payment Centre shows no new due.
+2. ₹500 **UPI** → no due.
+3. ₹1,000 **Credit** → one pending due.
+4. Expense with **Not specified** → saved, no due.
+5. MARK AS PAID on the ₹1,000 due → payment 1 ₹300 Cash, **+ ADD ANOTHER PAYMENT** → ₹700 UPI → RECORD 2 PAYMENTS → bill disappears from pending; Payment-mode report shows Cash ₹300 / UPI ₹700.
+6. ₹5,000 credit; pay ₹1,000 UPI (5th), ₹1,500 Cash (10th), ₹500 UPI (15th) → PARTIAL, outstanding ₹2,000; later pay ₹2,000 (any/no mode) → PAID. Ledger lists 4 rows with their dates.
+7. Reports → month filter; confirm cash/UPI totals use the payment date.
+8. Open `…/exec?action=verifyPayments` → "All payments are consistent."
+9. Open an old month's expenses → history intact; old credit dues still show their balances.
+
+## 6. Behaviour decisions to be aware of
+- Old expenses with no due keep a **blank** mode (not assumed cash/paid) — they show in reports as "No mode recorded".
+- Old payment history is migrated as ledger rows with **blank mode** (the mode was never recorded) and original dates/amounts.
+- Cash/UPI/blank expenses never appear in the Payment Centre (no due). Their totals are in the Payment-mode report by expense date.
+- Milk bills and recurring bills are also dues, so their payments (with mode) appear in the "payments against dues" figures.
+- Deleting a credit expense that has payments needs a confirmation and removes its due + payment rows together.
+- A payment-mode change from Credit to something else is refused once payments exist.
+- Payment rows store the *balance after that payment* as it was when recorded; they are never rewritten.
+- Chrome 109 note: app code avoids features newer than Chrome 109. (Chrome 109 is the last Chrome release for Windows 7, so no browser update will be offered.)
+
+## 7. What was and was not tested
+Tested here (not on your live site): the full `Code.gs` ran against an in-memory Google-Sheets simulator with a legacy-format database — 70 checks, all pass (legacy migration, cash/UPI/credit/blank, ₹300+₹700 split, ₹5,000 in three instalments + final, retry de-duplication, over-payment and Credit-as-settlement refusals, monthly/yearly report by payment date, edit/delete without orphans, consistency check). The real front end was driven in headless Chromium (desktop + 390 px mobile) against that backend — all pass, no console errors.
+**Not tested:** real Google Sheets / Apps Script, GitHub Pages, Windows 7, Chrome 109 itself, installation and launch behaviour of the PWA, your DriveLog app. Those are covered by sections 2–5.

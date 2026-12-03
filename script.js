@@ -32,6 +32,7 @@ async function afvCacheInvalidate(actions){
  return new Promise(resolve=>{try{const tx=db.transaction(AFV_STORE,'readwrite'),store=tx.objectStore(AFV_STORE),q=store.openCursor();q.onsuccess=()=>{const c=q.result;if(!c)return;if(actions.includes(c.value.action))c.delete();c.continue()};tx.oncomplete=()=>resolve();tx.onerror=()=>resolve()}catch(_){resolve()}});
 }
 function afvInvalidations(action){
+ if(action==='removeDue')return ['expenses','otherExpenses','paymentData','month'];
  if(['markPaid','recordPayments'].includes(action))return ['month','expenses','otherExpenses','paymentData'];
  if(['save','updateMilk','deleteMilk','delete','markPaid'].includes(action))return ['month','paymentData'];
  if(['saveExpense','updateExpense','deleteExpense','markPaid'].includes(action))return ['expenses','paymentData'];
@@ -48,15 +49,20 @@ function afvSetSyncStatus(label,state=''){
 }
 window.addEventListener('online',()=>afvSetSyncStatus('SYNCING','is-syncing'));
 window.addEventListener('offline',()=>afvSetSyncStatus('OFFLINE · LOCAL DATA','is-offline'));
+function afvFriendlyError(m){
+ m=String(m||'Request failed.');
+ if(/lock timeout|another process was holding the lock/i.test(m))return 'Google Sheets was busy finishing another save, so this was not applied. Wait a few seconds and try again.';
+ return m;
+}
 function apiNetwork(params){
  const key=JSON.stringify(params);
  if(afvInFlight.has(key))return afvInFlight.get(key);
  const request=new Promise((resolve,reject)=>{
   if(!API_URL.startsWith('https://script.google.com/'))return reject(new Error('Add your Apps Script Web App URL in script.js first.'));
   const cb='milkCb'+Date.now()+Math.floor(Math.random()*10000),script=document.createElement('script');
-  const timer=setTimeout(()=>{cleanup();reject(new Error('Google Apps Script did not respond within 35 seconds. The server may be waking up or Google Sheets may be responding slowly.'));},/^pdf/i.test(String(params.action||''))?170000:35000);
+  const timer=setTimeout(()=>{cleanup();reject(new Error('Google Sheets did not answer within 60 seconds. Your last action may still have gone through, so refresh and check before trying it again.'));},/^pdf/i.test(String(params.action||''))?170000:60000);
   function cleanup(){clearTimeout(timer);delete window[cb];script.remove()}
-  window[cb]=data=>{cleanup();if(data&&data.ok)resolve(data);else reject(new Error(data?.error||'Request failed.'))};
+  window[cb]=data=>{cleanup();if(data&&data.ok)resolve(data);else reject(new Error(afvFriendlyError(data?.error)))};
   script.onerror=()=>{cleanup();reject(new Error('Could not connect to Google Sheets.'))};
   script.src=API_URL+'?'+new URLSearchParams({...params,callback:cb}).toString();document.body.appendChild(script);
  });
@@ -1056,7 +1062,7 @@ async function loadPayments(){
    const partial=Number(x.paidAmount)>0;
    const rec=x.type==='RECURRING',quick=rec&&x.defaultMode&&!partial;
    const act=(quick?'<button class="primary-btn mark-paid-btn" data-payment-id="'+escapeHtml(x.paymentId)+'" data-quick="1">MARK PAID · '+escapeHtml(x.defaultMode)+'</button><button class="mini-btn mark-paid-btn" data-payment-id="'+escapeHtml(x.paymentId)+'">PART / SPLIT</button>':'<button class="primary-btn mark-paid-btn" data-payment-id="'+escapeHtml(x.paymentId)+'">MARK AS PAID</button>')
-    +(rec?'<div class="due-tools"><button type="button" class="mini-btn" data-edit-due="'+escapeHtml(x.paymentId)+'">EDIT AMOUNT</button><button type="button" class="mini-btn danger" data-skip-due="'+escapeHtml(x.paymentId)+'">SKIP</button></div>':'');
+    +(rec?'<div class="due-tools">'+afvIconBtn('pencil','Edit this month’s amount','data-edit-due="'+escapeHtml(x.paymentId)+'"')+afvIconBtn('skip','Skip this entry','data-skip-due="'+escapeHtml(x.paymentId)+'"')+'</div>':((x.type==='OTHER'||x.type==='GROCERY')&&!partial?'<div class="due-tools">'+afvIconBtn('trash','Remove this entry (entered by mistake)','data-remove-due="'+escapeHtml(x.paymentId)+'" data-danger="1"')+'</div>':''));
    return '<tr><td>'+formatDate(x.date)+'</td><td>'+escapeHtml(x.type)+'</td><td>'+escapeHtml(x.description)+(partial?afvStatusChip(x.status):'')+(partial?'<span class="pay-split">Bill '+afvMoney(x.amount)+' · paid '+afvMoney(x.paidAmount)+'</span>'+afvPaidLines(x.payments):'')+'</td><td><strong>'+afvMoney(x.balance)+'</strong></td><td class="pay-actions">'+act+'</td></tr>';
   }).join(''):'<tr><td colspan="5" class="empty">'+(isRunning&&!showAll?'Nothing outstanding yet — the milk bill for this month is created once the month ends.':'Nothing outstanding for this month.')+'</td></tr>';
   $('paidPaymentRows').innerHTML=(d.paid||[]).length?d.paid.map(x=>'<tr><td>'+formatDate(x.paidDate)+'</td><td>'+escapeHtml(x.type)+'</td><td>'+escapeHtml(x.description)+'<span class="pay-split">Bill '+afvMoney(x.billAmount)+' · balance after '+afvMoney(x.remaining)+'</span></td><td>'+afvModePill(x.mode)+'</td><td>'+afvMoney(x.amount)+'</td></tr>').join(''):'<tr><td colspan="5" class="empty">No payments made in this month.</td></tr>';
@@ -1174,10 +1180,17 @@ document.addEventListener('click',async e=>{
  }catch(err){b.disabled=false;b.textContent='MARK AS PAID';showAFVToast(err.message,true)}
 });
 document.addEventListener('click',async e=>{
- const ed=e.target.closest('[data-edit-due]'),sk=e.target.closest('[data-skip-due]');if(!ed&&!sk)return;
- const id=(ed||sk).dataset.editDue||(ed||sk).dataset.skipDue,item=window.__afvPendingById[id];if(!item)return;
+ const ed=e.target.closest('[data-edit-due]'),sk=e.target.closest('[data-skip-due]'),rm=e.target.closest('[data-remove-due]');if(!ed&&!sk&&!rm)return;
+ const btn=ed||sk||rm,id=btn.dataset.editDue||btn.dataset.skipDue||btn.dataset.removeDue,item=window.__afvPendingById[id];if(!item)return;
+ if(rm){
+  try{
+   const c=await afvChoice('Remove this entry?',item.description+' · '+afvMoney(item.amount)+' · dated '+formatDate(item.date)+'. This credit purchase came from the '+(item.type==='GROCERY'?'Grocery':'Other')+' tab. Removing it deletes the pending bill AND that expense record, so it also disappears from reports. Use this only for an entry you did not make or entered by mistake.',[{label:'REMOVE ENTRY',value:'go',cls:'primary-btn'},{label:'CANCEL',value:null,cls:'afv-edit-cancel'}]);
+   if(!c)return;btn.disabled=true;const r=await api({action:'removeDue',paymentId:id});showAFVToast(r.message);await loadPayments();
+  }catch(x){btn.disabled=false;showAFVToast(x.message,true)}
+  return;
+ }
  try{
-  if(ed){const v=await afvAskAmount('Edit this entry',item.description+' — this changes only this one month. To change every future month, use EDIT SETTINGS / CHANGE AMOUNT in Recurring.',item.amount);if(!v)return;const r=await api({action:'updateRecurringDue',paymentId:id,amount:String(v)});showAFVToast(r.message)}
+  if(ed){const v=await afvAskAmount('Edit this entry',item.description+' — this changes only this one month. To change every future month, tap the pencil on the item in Recurring.',item.amount);if(!v)return;const r=await api({action:'updateRecurringDue',paymentId:id,amount:String(v)});showAFVToast(r.message)}
   else{const c=await afvChoice('Skip this entry?',item.description+' will be removed from pending and will not be generated again. The recurring item itself keeps running.',[{label:'SKIP ENTRY',value:'go',cls:'primary-btn'},{label:'CANCEL',value:null,cls:'afv-edit-cancel'}]);if(!c)return;const r=await api({action:'skipRecurringDue',paymentId:id});showAFVToast(r.message)}
   await loadPayments();
  }catch(x){showAFVToast(x.message,true)}
@@ -1219,20 +1232,34 @@ function afvReportHtml(d){
 }
 
 /* Recurring templates + salary advances */
+const AFV_ICONS={
+ pencil:'<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
+ /* rupee sign inside a counter-clockwise "back in time" arrow = amount change history */
+ rupeeHistory:'<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/><g transform="translate(6.96 6.96) scale(.42)" stroke-width="4.4"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></g>',
+ skip:'<path d="m5 4 10 8-10 8Z"/><path d="M19 5v14"/>',
+ trash:'<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>'
+};
+function afvIcon(n){return '<svg class="afv-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+AFV_ICONS[n]+'</svg>'}
+function afvIconBtn(n,label,attrs,extra){return '<button type="button" class="icon-btn" '+(attrs||'')+' aria-label="'+escapeHtml(label)+'" title="'+escapeHtml(label)+'">'+afvIcon(n)+(extra||'')+'</button>'}
 function afvModeLabel(m){return m==='CASH'?'Cash':m==='UPI'?'UPI':'Ask every time'}
 function renderPaymentTools(recurring,advances){
+ const openPanels={};
+ document.querySelectorAll('#recurringList .icon-btn[aria-expanded="true"][data-rec-panel]').forEach(b=>{const it=b.closest('.recurring-item');if(it)openPanels[it.dataset.recId]=b.dataset.recPanel});
  $('recurringList').innerHTML=recurring.map(x=>{
-  const id=escapeHtml(x.id),opt=(v,l,cur)=>'<option value="'+v+'"'+(v===cur?' selected':'')+'>'+l+'</option>';
-  return '<div class="recurring-item'+(x.active?'':' is-stopped')+'">'
+  const id=escapeHtml(x.id),opt=(v,l,cur)=>'<option value="'+v+'"'+(v===cur?' selected':'')+'>'+l+'</option>',hist=x.history||[],open=openPanels[x.id]||'';
+  return '<div class="recurring-item'+(x.active?'':' is-stopped')+'" data-rec-id="'+id+'">'
    +'<div class="rec-top"><div class="rec-title"><strong>'+escapeHtml(x.name)+'</strong><small>'+afvMoney(x.amount)+' / month · due day '+Number(x.day)+' · from '+(x.startDate?formatDate(x.startDate):'—')+'</small><small>'+(x.paysFor==='PREVIOUS'?'Pays for the previous month':'Pays for the same month')+' · Payment: '+afvModeLabel(x.payMode)+'</small></div>'
-   +'<div class="rec-state"><b class="rec-badge '+(x.active?'on':'off')+'">'+(x.active?'ACTIVE':'STOPPED')+'</b><button type="button" class="mini-btn'+(x.active?' danger':'')+'" data-toggle-recurring="'+id+'" data-active="'+(x.active?'1':'0')+'" data-name="'+escapeHtml(x.name)+'">'+(x.active?'STOP':'RESUME')+'</button></div></div>'
-   +'<details class="rec-edit"><summary>EDIT SETTINGS / CHANGE AMOUNT</summary>'
+   +'<div class="rec-actions"><b class="rec-badge '+(x.active?'on':'off')+'">'+(x.active?'ACTIVE':'STOPPED')+'</b>'
+   +afvIconBtn('pencil','Edit settings or change amount','data-rec-panel="edit" aria-expanded="'+(open==='edit')+'"')
+   +afvIconBtn('rupeeHistory','Amount change history ('+hist.length+')','data-rec-panel="history" aria-expanded="'+(open==='history')+'"','<span class="icon-count">'+hist.length+'</span>')
+   +'<button type="button" class="mini-btn rec-toggle'+(x.active?' danger':'')+'" data-toggle-recurring="'+id+'" data-active="'+(x.active?'1':'0')+'" data-name="'+escapeHtml(x.name)+'">'+(x.active?'STOP':'RESUME')+'</button></div></div>'
+   +'<div class="rec-panel" data-panel="edit"'+(open==='edit'?'':' hidden')+'>'
    +'<form class="recurring-settings-form rec-form" data-recurring-id="'+id+'"><label>DUE DAY<input name="day" type="number" min="1" max="31" value="'+Number(x.day)+'"></label>'
    +'<label>PAYS FOR<select name="paysFor">'+opt('SAME','Same month',x.paysFor)+opt('PREVIOUS','Previous month (salary, like milk)',x.paysFor)+'</select></label>'
    +'<label>PAYMENT MODE<select name="paymentMode">'+opt('','Ask every time',x.payMode)+opt('CASH','Cash',x.payMode)+opt('UPI','UPI',x.payMode)+'</select></label>'
    +'<button class="outline-btn" type="submit">SAVE SETTINGS</button></form>'
-   +'<form class="recurring-change-form rec-form" data-recurring-id="'+id+'"><label>NEW MONTHLY AMOUNT<input name="amount" type="number" min="0.01" step="0.01" required placeholder="₹"></label><label>EFFECTIVE FROM<input name="effectiveDate" type="date" required></label><button class="outline-btn" type="submit">CHANGE AMOUNT</button></form></details>'
-   +'<details class="recurring-history"><summary>AMOUNT CHANGE HISTORY ('+(x.history||[]).length+')</summary>'+((x.history||[]).map(h=>'<p><b>'+afvMoney(h.amount)+'</b> from '+formatDate(h.effectiveDate)+'</p>').join('')||'<p>No changes recorded.</p>')+'</details></div>';
+   +'<form class="recurring-change-form rec-form" data-recurring-id="'+id+'"><label>NEW MONTHLY AMOUNT<input name="amount" type="number" min="0.01" step="0.01" required placeholder="₹"></label><label>EFFECTIVE FROM<input name="effectiveDate" type="date" required></label><button class="outline-btn" type="submit">CHANGE AMOUNT</button></form></div>'
+   +'<div class="rec-panel rec-history" data-panel="history"'+(open==='history'?'':' hidden')+'><h5>AMOUNT CHANGE HISTORY</h5>'+(hist.map(h=>'<p><b>'+afvMoney(h.amount)+'</b> from '+formatDate(h.effectiveDate)+(h.note?' <small>· '+escapeHtml(h.note)+'</small>':'')+'</p>').join('')||'<p>No changes recorded.</p>')+'</div></div>';
  }).join('')||'No recurring templates yet.';
  $('advanceList').innerHTML=advances.map(x=>{
   const active=x.status==='ACTIVE',paidBack=Math.max(0,Number(x.amount)-Number(x.outstanding));
@@ -1245,6 +1272,13 @@ $('recurringList')?.addEventListener('submit',async e=>{
  const sf=e.target.closest('.recurring-settings-form[data-recurring-id]');
  if(sf){e.preventDefault();const d=Object.fromEntries(new FormData(sf));try{await api({action:'updateRecurring',id:sf.dataset.recurringId,...d});showAFVToast('Recurring settings saved.');await loadRecurringTab();if(!$('paymentsPanel')?.hidden)loadPayments()}catch(x){showAFVToast(x.message,true)}return}
  const f=e.target.closest('.recurring-change-form[data-recurring-id]');if(!f)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));try{await api({action:'changeRecurringAmount',id:f.dataset.recurringId,...d});showAFVToast('New amount and effective date saved.');await loadRecurringTab()}catch(x){showAFVToast(x.message,true)}});
+$('recurringList')?.addEventListener('click',e=>{
+ const pb=e.target.closest('.icon-btn[data-rec-panel]');if(!pb)return;
+ const item=pb.closest('.recurring-item'),want=pb.dataset.recPanel,wasOpen=pb.getAttribute('aria-expanded')==='true';
+ item.querySelectorAll('.icon-btn[data-rec-panel]').forEach(x=>x.setAttribute('aria-expanded','false'));
+ item.querySelectorAll('.rec-panel').forEach(p=>{p.hidden=true});
+ if(!wasOpen){pb.setAttribute('aria-expanded','true');const p=item.querySelector('.rec-panel[data-panel="'+want+'"]');if(p)p.hidden=false}
+});
 $('recurringList')?.addEventListener('click',async e=>{const b=e.target.closest('[data-toggle-recurring]');if(!b)return;
  let skip='0';
  if(b.dataset.active==='1'){

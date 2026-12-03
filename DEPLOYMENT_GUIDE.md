@@ -1,3 +1,21 @@
+# v88 — Lock-timeout fix, icon buttons, remove stray credit entries
+
+**New in v88**
+1. **No more "Lock timeout" / "did not respond within 35 seconds".** The Payment Centre used to lock the whole spreadsheet and rewrite the ledger every time it was opened. Now that housekeeping runs at most once every 30 seconds, is skipped (not failed) if another save is running, and only changes rows that actually changed. Every save clears the 30-second gap, so new data is still picked up. The app now waits 60 s (was 35 s) and shows a plain message if Sheets is busy.
+2. **Recurring cards redesigned.** Pencil = edit settings / change amount. Rupee-with-back-arrow = amount change history (the number is how many changes). STOP / RESUME stays as a text button. An old CSS rule was spreading each card into side-by-side columns; fixed. The same pencil / skip icons are used on pending rows.
+3. **Remove a wrong credit entry.** Pending rows that came from the Grocery or Other tab now have a trash icon. It deletes the pending bill and the expense record behind it (after a confirmation). Part-paid bills are refused.
+
+**About the extra "SALARY · VIJAYA ₹500" (type OTHER):** recurring salary shows as type RECURRING. A row of type OTHER is a credit purchase saved from the Other tab or a voice card (Head Salary › Sub-head Vijaya, 01-12-2026, Credit). The app never creates one by itself. A save that showed a timeout on screen can still finish on the server, which is a likely way it got there. Use the trash icon on it.
+
+**Deploy order**
+1. Apps Script → replace all of `Code.gs` with the v88 file → Save.
+2. Deploy → Manage deployments → pencil → Version: **New version** → Deploy (same `/exec` URL).
+3. Upload `index.html`, `script.js`, `style.css`, `sw.js` to GitHub, commit. Open the app, press Ctrl+F5 once.
+
+**Tested:** new backend functions against a mock sheet (milk sync idempotent, maintenance gate skips the lock, remove action, part-paid refusal) and the UI in headless Chromium (desktop + 390 px). **Not tested** on your live Google Sheet.
+
+---
+
 # v85 — Cash + UPI split, analytics PDF, blank month/year filters
 
 **New in v85**

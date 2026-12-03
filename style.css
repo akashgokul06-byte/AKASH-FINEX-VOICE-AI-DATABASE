@@ -1163,3 +1163,36 @@ td.empty>*{text-align:center}
 .due-tools{display:flex;gap:6px}.due-tools .mini-btn{flex:1;font-size:9px;padding:7px 6px}
 .afv-choice-card{max-width:420px}.afv-choice-actions{display:grid;gap:8px;margin-top:14px}.afv-choice-actions button{width:100%;padding:13px;font-size:12px}
 .date-trigger,.afv-date-trigger{touch-action:manipulation}
+
+/* =====================================================================
+   v88 — icon buttons (edit pencil, rupee-history, skip, remove) + tidier recurring cards
+   ===================================================================== */
+.icon-btn{position:relative;display:inline-grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid #d6dccf;border-radius:10px;background:#fff;color:#2d372f;cursor:pointer;flex:none;transition:background .15s,border-color .15s,color .15s}
+.icon-btn:hover{background:#f0ffd0;border-color:#a8e91b}
+.icon-btn:focus-visible{outline:2px solid #111713;outline-offset:2px}
+.icon-btn[aria-expanded="true"]{background:#111713;border-color:#111713;color:#c5ff2e}
+.icon-btn[data-danger]{color:#a2352a;border-color:#efc9c4}
+.icon-btn[data-danger]:hover{background:#fdecea;border-color:#e3a39b}
+.icon-btn:disabled{opacity:.5;cursor:default}
+.afv-ic{width:18px;height:18px;display:block;pointer-events:none}
+.icon-count{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#111713;color:#c5ff2e;font-size:9px;font-weight:900;line-height:16px;text-align:center;pointer-events:none}
+.icon-btn[aria-expanded="true"] .icon-count{background:#c5ff2e;color:#111713}
+.rec-top{flex-wrap:wrap;align-items:center;row-gap:10px}
+.rec-actions{display:flex;align-items:center;gap:8px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.rec-actions .mini-btn{height:36px;padding:0 14px;min-width:68px}
+.rec-actions .rec-badge{margin-right:2px}
+.rec-panel{margin-top:2px;padding-top:6px;border-top:1px dashed var(--line)}
+.rec-panel[hidden]{display:none}
+.rec-panel .rec-form{margin:8px 0 6px}
+.rec-history h5{margin:6px 0 8px;font-size:9px;letter-spacing:.6px;color:var(--muted);font-weight:850}
+.rec-history p{margin:0;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.rec-history p:last-child{border-bottom:0}
+.rec-history small{color:var(--muted)}
+.due-tools{justify-content:flex-end}
+.due-tools .icon-btn{width:34px;height:34px}
+@media(max-width:520px){.rec-actions{width:100%;justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){.icon-btn{transition:none}}
+/* the older ".payment-mini-list>div" rule turned every card into a flex row (title | settings | history side by side); stack them */
+.payment-mini-list>.recurring-item{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:10px;padding:14px 0}
+.recurring-item>*{min-width:0}
+.rec-top{width:100%;justify-content:space-between}

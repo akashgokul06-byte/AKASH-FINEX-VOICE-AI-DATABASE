@@ -14,6 +14,9 @@ const CONFIG = {
   defaultRate: 60
 };
 
+const READ_ONLY_ACTIONS_ = ['init','month','rateHistory','expenses','otherSetup','otherExpenses','paymentData','paymentReport','verifyPayments','listRecurring','listAdvances','grocerySetup','pdfReport','pdfAnalytics'];
+const SHEET_MEMO_ = {}; // v88: sheet handles are looked up once per request instead of 10+ times
+function memoSheet_(k,fn){return SHEET_MEMO_[k]||(SHEET_MEMO_[k]=fn());}
 const MONTHS_ = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 function doGet(e) {
@@ -22,6 +25,8 @@ function doGet(e) {
   let result;
   try {
     const action = String(p.action || 'init');
+    // v88: any write (anything not read-only) lets the next Payment Centre open re-run the maintenance pass.
+    if (READ_ONLY_ACTIONS_.indexOf(action) < 0) { try { CacheService.getScriptCache().remove('AFV_MAINT'); } catch (_) {} }
     switch (action) {
       case 'init': result = getInitData_(); break;
       case 'month': result = getMonthData_(Number(p.year), Number(p.month)); break;
@@ -60,6 +65,7 @@ function doGet(e) {
       case 'updateRecurring': result = updateRecurring_(p); break;
       case 'updateRecurringDue': result = updateRecurringDue_(p); break;
       case 'skipRecurringDue': result = skipRecurringDue_(p); break;
+      case 'removeDue': result = removeDue_(p); break;
       case 'grocerySetup': result = getGrocerySetup_(); break;
       case 'addGroceryHead': result = addGroceryNode_(p,'head'); break;
       case 'addGrocerySubhead': result = addGroceryNode_(p,'sub'); break;
@@ -841,7 +847,8 @@ function dueMap_(){
 
 /* ---------- Payment transactions (one row per payment, never overwritten) ---------- */
 const TXN_HEADERS_=['TXN ID','DUE ID','EXPENSE ID','TYPE','EXPENSE HEAD','SUB-HEAD','DESCRIPTION','ORIGINAL EXPENSE DATE','ORIGINAL BILL AMOUNT','PAYMENT DATE','PAYMENT AMOUNT','PAYMENT MODE','REMAINING BALANCE','PAYMENT STATUS','RECORDED AT','REQUEST KEY','SOURCE'];
-function txnSheet_(){
+function txnSheet_(){return memoSheet_('txn',txnSheetRaw_);}
+function txnSheetRaw_(){
   const ss=ss_();let s=ss.getSheetByName('AFV_PAYMENT_TXNS');
   if(!s){
     s=afvSheet_('AFV_PAYMENT_TXNS',TXN_HEADERS_);
@@ -1033,7 +1040,8 @@ function monthKeyOf_(v){
 function nextMonthKey_(y,m){const d=new Date(y,m,1);return mk_(d.getFullYear(),d.getMonth()+1)}
 function nameKey_(v){return String(v||'').toLowerCase().replace(/\s+/g,' ').trim()}
 
-function paymentSheet_(){
+function paymentSheet_(){return memoSheet_('pay',paymentSheetRaw_);}
+function paymentSheetRaw_(){
   const s=afvSheet_('AFV_PAYMENT_LEDGER',['ID','TYPE','ORIGINAL DATE','DESCRIPTION','AMOUNT','PAID AMOUNT','STATUS','LAST PAID DATE','SOURCE KEY','HISTORY']);
   ensureHeaders_(s,11,['HEAD','SUBHEAD']);
   const props=PropertiesService.getScriptProperties();
@@ -1121,25 +1129,28 @@ function syncMilkDues_(){
       if(sum>0)totals[mk_(year,mo+1)]=r2_(sum);
     }
   });
-  const s=paymentSheet_(),idx=ledgerKeyIndex_(s),append=[],remove=[];
+  const s=paymentSheet_(),n=s.getLastRow(),rows=n>1?s.getRange(2,1,n-1,10).getValues():[],idx={};
+  rows.forEach((r,i)=>{if(r[8])idx[String(r[8])]=i;});            // 0-based position in rows
+  const append=[],remove=[];
   const now=new Date(),currentKey=mk_(now.getFullYear(),now.getMonth()+1);
+  const same=(r,date,desc,total,status)=>r[2] instanceof Date&&r[2].getTime()===date.getTime()&&String(r[3])===desc&&Math.abs((Number(r[4])||0)-total)<0.004&&String(r[6])===status;
   /* A monthly milk bill exists only once the month is over. The running month is never billed;
      the bill is dated the 1st of the following month (the day the month closed). */
   Object.keys(totals).forEach(k=>{
     const key='MILK-'+k,y=Number(k.slice(0,4)),mo=Number(k.slice(5,7)),total=totals[k],date=new Date(y,mo,1),desc='Milk bill · '+MONTHS_[mo-1]+' '+y;
     if(k>=currentKey)return; // month not finished yet: handled below
-    if(!idx[key]){append.push([id_('MILK'),'MILK',date,desc,total,0,'PENDING','',key,'[]']);return;}
-    const row=idx[key],paid=Number(s.getRange(row,6).getValue())||0;
-    s.getRange(row,3,1,5).setValues([[date,desc,total,paid,statusOf_(total,paid)]]);
+    if(idx[key]===undefined){append.push([id_('MILK'),'MILK',date,desc,total,0,'PENDING','',key,'[]']);return;}
+    const r=rows[idx[key]],paid=Number(r[5])||0,st=statusOf_(total,paid);
+    if(!same(r,date,desc,total,st))s.getRange(idx[key]+2,3,1,5).setValues([[date,desc,total,paid,st]]);
   });
   Object.keys(idx).forEach(key=>{
     if(key.indexOf('MILK-')!==0)return;
-    const k=key.slice(5),paid=Number(s.getRange(idx[key],6).getValue())||0;
+    const k=key.slice(5),r=rows[idx[key]],paid=Number(r[5])||0;
     // a bill for the running month (created by an older version), or a month without milk entries, is removed when nothing was paid
-    if((k>=currentKey||!totals[k])&&paid<=0)remove.push(idx[key]);
+    if((k>=currentKey||!totals[k])&&paid<=0)remove.push(idx[key]+2);
     else if(k>=currentKey&&totals[k]){ // already part-paid: keep, but keep the amount current
-      const y=Number(k.slice(0,4)),mo=Number(k.slice(5,7)),total=Math.max(totals[k],paid);
-      s.getRange(idx[key],3,1,5).setValues([[new Date(y,mo,1),'Milk bill · '+MONTHS_[mo-1]+' '+y,total,paid,statusOf_(total,paid)]]);
+      const y=Number(k.slice(0,4)),mo=Number(k.slice(5,7)),total=Math.max(totals[k],paid),date=new Date(y,mo,1),desc='Milk bill · '+MONTHS_[mo-1]+' '+y,st=statusOf_(total,paid);
+      if(!same(r,date,desc,total,st))s.getRange(idx[key]+2,3,1,5).setValues([[date,desc,total,paid,st]]);
     }
   });
   remove.sort((a,b)=>b-a).forEach(r=>s.deleteRow(r));
@@ -1165,18 +1176,22 @@ function resolveCategory_(p){
   else if(sb&&sb.subsubheads.length)throw new Error('Choose the sub-subcategory.');
   return {head:h.name,sub:sb?sb.name:'',subsub:ss,path:catPath_(h.name,sb?sb.name:'',ss)};
 }
-function recurringSheet_(){const s=afvSheet_('AFV_RECURRING',['ID','NAME','AMOUNT','DUE DAY','START DATE','END DATE','ACTIVE','CREATED AT','KIND','HEAD','SUBHEAD','SUBSUBHEAD']);ensureHeaders_(s,10,['HEAD','SUBHEAD','SUBSUBHEAD','PAY MODE','PAYS FOR']);return s}
-function recurringHistorySheet_(){return afvSheet_('AFV_RECURRING_HISTORY',['TEMPLATE ID','EFFECTIVE DATE','MONTHLY AMOUNT','RECORDED AT','NOTE'])}
-function advanceSheet_(){
+function recurringSheet_(){return memoSheet_('rec',recurringSheetRaw_);}
+function recurringSheetRaw_(){const s=afvSheet_('AFV_RECURRING',['ID','NAME','AMOUNT','DUE DAY','START DATE','END DATE','ACTIVE','CREATED AT','KIND','HEAD','SUBHEAD','SUBSUBHEAD']);ensureHeaders_(s,10,['HEAD','SUBHEAD','SUBSUBHEAD','PAY MODE','PAYS FOR']);return s}
+function recurringHistorySheet_(){return memoSheet_('rech',()=>afvSheet_('AFV_RECURRING_HISTORY',['TEMPLATE ID','EFFECTIVE DATE','MONTHLY AMOUNT','RECORDED AT','NOTE']));}
+function advanceSheet_(){return memoSheet_('adv',advanceSheetRaw_);}
+function advanceSheetRaw_(){
   const s=afvSheet_('AFV_ADVANCES',['ID','PERSON','DATE','ADVANCE','OUTSTANDING','MONTHLY DEDUCTION','NEXT MONTH','NOTES','STATUS','DEDUCTION LOG','HEAD','SUBHEAD','SUBSUBHEAD']);
   if(!String(s.getRange(1,10).getValue()||''))s.getRange(1,10).setValue('DEDUCTION LOG').setFontWeight('bold').setBackground('#111713').setFontColor('#c5ff2e');
   ensureHeaders_(s,11,['HEAD','SUBHEAD','SUBSUBHEAD']);
   s.getRange('G:G').setNumberFormat('@'); // keep YYYY-MM as text so Sheets does not turn it into a date
   return s;
 }
+let HIST_ROWS_=null;
+function histRows_(){if(!HIST_ROWS_){const s=recurringHistorySheet_(),n=s.getLastRow();HIST_ROWS_=n>1?s.getRange(2,1,n-1,5).getValues():[];}return HIST_ROWS_;}
 function recurringAmountAt_(templateId,baseAmount,dueDate){
-  const s=recurringHistorySheet_(),n=s.getLastRow();let chosen={date:null,amount:Number(baseAmount)||0};
-  if(n>1)s.getRange(2,1,n-1,5).getValues().forEach(r=>{
+  let chosen={date:null,amount:Number(baseAmount)||0};
+  histRows_().forEach(r=>{
     if(String(r[0])!==String(templateId))return;
     const d=r[1] instanceof Date?r[1]:new Date(r[1]),a=Number(r[2]);
     if(!isNaN(d)&&d<=dueDate&&a>0&&(!chosen.date||d>chosen.date))chosen={date:d,amount:a};
@@ -1258,10 +1273,25 @@ function generateRecurring_(){
   return out.length;
 }
 
+/** v88: the Payment Centre used to take the script lock and rewrite the ledger on EVERY open, so two quick opens (or an open
+ *  during a save) made one of them fail with "Lock timeout". Now the pass runs at most every 30 s, is skipped for 30 s after
+ *  it ran, and is skipped (not failed) when another request is saving. Every write clears the 30 s gate, so new data is
+ *  always picked up on the next open. */
+function maintainPayments_(){
+  const cache=CacheService.getScriptCache();
+  try{if(cache.get('AFV_MAINT'))return 0;}catch(_){}
+  const l=LockService.getScriptLock();
+  if(!l.tryLock(8000))return 0;
+  LOCK_DEPTH_++;
+  try{
+    syncMilkDues_();const g=generateRecurring_();relabelRecurring_();SpreadsheetApp.flush();
+    try{cache.put('AFV_MAINT','1',30);}catch(_){}
+    return g;
+  }finally{LOCK_DEPTH_--;l.releaseLock();}
+}
 function getPaymentData_(y,m){
   validatePeriod_(y,m);
-  let generated=0;
-  withLock_(25000,()=>{syncMilkDues_();generated=generateRecurring_();relabelRecurring_();SpreadsheetApp.flush();});
+  const generated=maintainPayments_();
   const s=paymentSheet_(),n=s.getLastRow(),pending=[],paid=[],tx=allTxns_(),byDue={};
   const tplMode={},rt=recurringSheet_(),rtn=rt.getLastRow();
   if(rtn>1)rt.getRange(2,1,rtn-1,14).getValues().forEach(r=>{tplMode[String(r[0])]=String(r[12]||'').toUpperCase();});
@@ -1284,18 +1314,20 @@ function getPaymentData_(y,m){
 /** Records a payment (full or partial) on the actual date it was made. */
 function markPaid_(p){return recordPayments_(p);}
 
-function saveRecurring_(p){
+function saveRecurring_(p){return withLock_(25000,()=>saveRecurringLocked_(p));}
+function saveRecurringLocked_(p){
   const cat=resolveCategory_(p),name=cat.path,amount=Number(p.amount),day=Number(p.day)||1,start=dateFromISO_(p.startDate),payMode=modeOf_(p.paymentMode,SETTLE_MODES_),paysFor=['SAME','PREVIOUS'].indexOf(String(p.paysFor||'').toUpperCase())>=0?String(p.paysFor).toUpperCase():'';
   if(!(amount>0)||day<1||day>31||isNaN(start))throw new Error('Enter the amount, due day and start date.');
   const dup=listRecurring_().entries.some(x=>nameKey_(x.name)===nameKey_(name)&&x.active);
   if(dup)throw new Error('An active recurring entry already exists for '+name+'. Stop it first or change its amount instead.');
   const id=id_('TEMPLATE');
   recurringSheet_().appendRow([id,name,amount,day,start,'',true,new Date(),'GENERAL',cat.head,cat.sub,cat.subsub,payMode,paysFor]);
-  recurringHistorySheet_().appendRow([id,start,amount,new Date(),'Initial amount']);
+  recurringHistorySheet_().appendRow([id,start,amount,new Date(),'Initial amount']);HIST_ROWS_=null;
   const made=generateRecurring_(); // catch up from the start date straight away
   return {ok:true,generated:made,message:made?made+' monthly entr'+(made===1?'y':'ies')+' generated from the start date.':'Recurring obligation saved.'};
 }
-function toggleRecurring_(p){
+function toggleRecurring_(p){return withLock_(25000,()=>toggleRecurringLocked_(p));}
+function toggleRecurringLocked_(p){
   const s=recurringSheet_(),n=s.getLastRow(),id=String(p.id||''),ids=n>1?s.getRange(2,1,n-1,1).getDisplayValues().flat():[],i=ids.indexOf(id);
   if(i<0)throw new Error('Recurring expense not found.');
   const cell=s.getRange(i+2,7),on=!(cell.getValue()===true||String(cell.getValue()).toUpperCase()==='TRUE');
@@ -1350,14 +1382,38 @@ function skipRecurringDue_(p){
     return {ok:true,message:'Entry skipped and removed from pending.'};
   });
 }
-function changeRecurringAmount_(p){
+/** v88: removes ONE unpaid credit purchase (Grocery / Other) from Pending together with the expense row it came from.
+ *  If the expense row no longer exists, only the orphan pending bill is removed. Part-paid bills are refused. */
+function removeDue_(p){
+  return withLock_(25000,()=>{
+    const L=paymentSheet_(),n=L.getLastRow(),id=String(p.paymentId||''),ids=n>1?L.getRange(2,1,n-1,1).getDisplayValues().flat():[],i=ids.indexOf(id);
+    if(i<0)throw new Error('Pending entry not found. Refresh and try again.');
+    const row=i+2,r=L.getRange(row,1,1,10).getValues()[0],type=String(r[1]).toUpperCase();
+    if(type!=='GROCERY'&&type!=='OTHER')throw new Error('Only credit purchases from Grocery or Other can be removed here. Recurring entries use SKIP; milk bills follow the milk records.');
+    if((Number(r[5])||0)>0.004||allTxns_().some(x=>x.dueId===id))throw new Error('Part of this bill is already paid, so it cannot be removed here. Delete the expense from its records list instead.');
+    const key=String(r[8]||''),kind=type==='GROCERY'?'grocery':'other',c=exCols_(kind);
+    let removedExpense=false;
+    if(r[2] instanceof Date&&key){
+      const sh=ss_().getSheetByName((kind==='grocery'?'EXPENSES_':'OTHER_EXPENSES_')+r[2].getFullYear());
+      if(sh&&sh.getLastRow()>1){
+        prepareExpenseSheet_(sh,kind);
+        const k=sh.getRange(2,c.id,sh.getLastRow()-1,1).getDisplayValues().flat().indexOf(key);
+        if(k>=0){sh.deleteRow(k+2);removedExpense=true;}
+      }
+    }
+    L.deleteRow(row);
+    return {ok:true,removedExpense:removedExpense,message:'Removed '+String(r[3])+' ₹'+r2_(r[4]).toFixed(2)+(removedExpense?' and its expense record.':' from pending (no matching expense record was found).')};
+  });
+}
+function changeRecurringAmount_(p){return withLock_(25000,()=>changeRecurringAmountLocked_(p));}
+function changeRecurringAmountLocked_(p){
   const id=String(p.id||''),amount=Number(p.amount),effective=dateFromISO_(p.effectiveDate),s=recurringSheet_(),n=s.getLastRow();
   if(!id||!(amount>0)||isNaN(effective))throw new Error('Choose a recurring expense, amount and effective date.');
   const rows=n>1?s.getRange(2,1,n-1,9).getValues():[],i=rows.findIndex(r=>String(r[0])===id);
   if(i<0)throw new Error('Recurring expense not found.');
   const old=Number(rows[i][2])||0;
   if(effective<new Date(rows[i][4].getFullYear(),rows[i][4].getMonth(),1))throw new Error('Effective date cannot be before the recurring expense start date.');
-  recurringHistorySheet_().appendRow([id,effective,amount,new Date(),'Amount changed from '+old+' to '+amount]);
+  recurringHistorySheet_().appendRow([id,effective,amount,new Date(),'Amount changed from '+old+' to '+amount]);HIST_ROWS_=null;
   const ledger=paymentSheet_(),ln=ledger.getLastRow();
   if(ln>1){ // unpaid entries from the effective date onward take the new amount (salary advance deductions are kept)
     ledger.getRange(2,1,ln-1,10).getValues().forEach((r,k)=>{
@@ -1369,15 +1425,16 @@ function changeRecurringAmount_(p){
   return {ok:true,message:'New recurring amount saved with effective date.'};
 }
 function recurringHistory_(id){
-  const s=recurringHistorySheet_(),n=s.getLastRow(),out=[];
-  if(n>1)s.getRange(2,1,n-1,5).getValues().forEach(r=>{if(String(r[0])===String(id))out.push({effectiveDate:r[1] instanceof Date?iso_(r[1]):'',amount:Number(r[2])||0,recordedAt:r[3] instanceof Date?iso_(r[3]):'',note:String(r[4]||'')})});
+  const out=[];
+  histRows_().forEach(r=>{if(String(r[0])===String(id))out.push({effectiveDate:r[1] instanceof Date?iso_(r[1]):'',amount:Number(r[2])||0,recordedAt:r[3] instanceof Date?iso_(r[3]):'',note:String(r[4]||'')})});
   return out;
 }
 function listRecurring_(){
   const s=recurringSheet_(),n=s.getLastRow();
   return {ok:true,entries:n>1?s.getRange(2,1,n-1,14).getValues().map(r=>({payMode:String(r[12]||'').toUpperCase(),paysFor:paysForOf_(r),id:String(r[0]),name:String(r[1]),head:String(r[9]||''),subhead:String(r[10]||''),subsubhead:String(r[11]||''),amount:recurringAmountAt_(String(r[0]),Number(r[2]),new Date()),day:Number(r[3]),startDate:r[4] instanceof Date?iso_(r[4]):'',active:r[6]===true||String(r[6]).toUpperCase()==='TRUE',kind:String(r[8]||'GENERAL'),history:recurringHistory_(String(r[0]))})):[]};
 }
-function createAdvance_(p){
+function createAdvance_(p){return withLock_(25000,()=>createAdvanceLocked_(p));}
+function createAdvanceLocked_(p){
   const cat=resolveCategory_(p),person=cat.path,amount=Number(p.amount),date=dateFromISO_(p.date);
   let cut=Number(p.monthlyDeduction);
   const next=String(p.firstDeductionMonth||mk_(date.getFullYear(),date.getMonth()+2));
@@ -1395,7 +1452,8 @@ function createAdvance_(p){
   }
   return {ok:true,message:'Advance of ₹'+r2_(amount).toFixed(2)+' recorded for '+person+'. Monthly deduction ₹'+r2_(cut).toFixed(2)+', first applied in '+next+'.'+warn};
 }
-function updateAdvance_(p){
+function updateAdvance_(p){return withLock_(25000,()=>updateAdvanceLocked_(p));}
+function updateAdvanceLocked_(p){
   const a=advanceSheet_(),n=a.getLastRow(),id=String(p.id||''),ids=n>1?a.getRange(2,1,n-1,1).getDisplayValues().flat():[],i=ids.indexOf(id);
   if(i<0)throw new Error('Advance not found.');
   const row=i+2,bal=Number(a.getRange(row,5).getValue())||0,cut=Number(p.monthlyDeduction);

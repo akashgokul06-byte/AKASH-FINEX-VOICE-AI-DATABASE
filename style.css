@@ -1084,7 +1084,7 @@ html.afvd-open,html.afvd-open body{overflow:hidden}
 /* dialogs: keep filenames, error details and message sentences in natural case (app is globally uppercase) */
 .afvd-card .afvd-msg,.afvd-card .afvd-keepcase{text-transform:none!important}
 
-/* ===== v83 payment modes / split payments ===== */
+/* ===== v84 payment modes / split payments ===== */
 .pm-chip{display:inline-block;font-size:9px;font-weight:900;letter-spacing:.8px;padding:3px 8px;border-radius:20px;margin:4px 6px 0 0;vertical-align:middle;background:#eceee8;color:#5e665f;border:1px solid transparent}
 .pm-cash{background:#eaf9c8;color:#3f5d00;border-color:#cfe98a}
 .pm-upi{background:#dff4f1;color:#0b5a52;border-color:#a9dcd5}

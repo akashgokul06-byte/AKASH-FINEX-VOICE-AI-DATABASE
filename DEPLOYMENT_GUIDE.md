@@ -1,3 +1,17 @@
+# v84 — Grocery heads (what changed, how to deploy)
+
+**New in v84:** the Grocery tab now has Head → Sub-head → Sub-sub-head (for example *Raja Mama Shop › Vegetables › Monthly bill*), with add / rename / delete under **Manage grocery heads**. Item / description is optional. Renaming a head updates every saved grocery expense and any credit due that mentions it. A head that still has saved expenses cannot be deleted (rename it instead).
+
+**Data safety:** nothing is moved or rewritten. A new `GROCERY_SETUP` sheet is created on first use and seeded with Vegetables, Fruits, Groceries, Household, Other plus any category already found in your `EXPENSES_YYYY` sheets. `EXPENSES_YYYY` gets two new columns at the end (I = Sub-category, J = Sub-subcategory); old rows stay blank there.
+
+**Deploy order (same as before):**
+1. Apps Script → replace all of `Code.gs` with the v84 file → Save.
+2. Deploy → Manage deployments → pencil icon → Version: **New version** → Deploy (the `/exec` URL stays the same).
+3. Upload `index.html`, `script.js`, `style.css`, `sw.js` (and the other files) to the GitHub repository, commit.
+4. Open the app, press Ctrl+F5 once. No reinstall is needed for v84 (the app identity is unchanged from v83).
+
+---
+
 # AFV FINEX v83 — Deployment & reinstall guide
 
 > I could not push to GitHub or open your live Google Sheet from here. Everything below is for you to apply.

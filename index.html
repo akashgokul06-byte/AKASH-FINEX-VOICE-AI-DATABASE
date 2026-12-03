@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f3f3f1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&text=%E2%82%B9&display=swap"><link rel="manifest" href="manifest.webmanifest"><meta name="application-name" content="AKASH FINEX VOICE AI"><meta name="apple-mobile-web-app-title" content="AKASH FINEX VOICE AI"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" href="favicon.ico?v=83" sizes="any"><link rel="icon" href="icon-32.png?v=83" type="image/png" sizes="32x32"><link rel="icon" href="icon-192.png?v=83" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="icon-180.png?v=83"><meta name="description" content="AKASH FINEX VOICE AI (AFV AI) — Speak Your Expenses. Let Intelligence Track Them.">
-  <title>AKASH FINEX VOICE AI</title><link rel="stylesheet" href="style.css?v=83">
+  <meta name="theme-color" content="#f3f3f1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&text=%E2%82%B9&display=swap"><link rel="manifest" href="manifest.webmanifest"><meta name="application-name" content="AKASH FINEX VOICE AI"><meta name="apple-mobile-web-app-title" content="AKASH FINEX VOICE AI"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" href="favicon.ico?v=84" sizes="any"><link rel="icon" href="icon-32.png?v=84" type="image/png" sizes="32x32"><link rel="icon" href="icon-192.png?v=84" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="icon-180.png?v=84"><meta name="description" content="AKASH FINEX VOICE AI (AFV AI) — Speak Your Expenses. Let Intelligence Track Them.">
+  <title>AKASH FINEX VOICE AI</title><link rel="stylesheet" href="style.css?v=84">
 </head>
 <body>
   <div class="app-shell">
-    <header class="topbar"><button id="menuToggle" class="menu-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false"><span></span><span></span><span></span></button><div class="brand-mark" aria-label="AFV AI"><img src="icon-192.png?v=83" alt="AFV AI" width="58" height="58"></div><div class="brand-copy"><div class="eyebrow">AKASH FINEX</div><h1>VOICE<span> AI</span></h1><div class="brand-subtitle">AFV AI · PERSONAL EXPENSE INTELLIGENCE</div></div><div id="afvSyncStatus" class="afv-sync-status" role="status" aria-live="polite"><i></i><span>LOCAL CACHE READY</span></div></header>
+    <header class="topbar"><button id="menuToggle" class="menu-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false"><span></span><span></span><span></span></button><div class="brand-mark" aria-label="AFV AI"><img src="icon-192.png?v=84" alt="AFV AI" width="58" height="58"></div><div class="brand-copy"><div class="eyebrow">AKASH FINEX</div><h1>VOICE<span> AI</span></h1><div class="brand-subtitle">AFV AI · PERSONAL EXPENSE INTELLIGENCE</div></div><div id="afvSyncStatus" class="afv-sync-status" role="status" aria-live="polite"><i></i><span>LOCAL CACHE READY</span></div></header>
     <div id="navBackdrop" class="nav-backdrop" hidden></div>
     <div id="navigationDrawer" class="navigation-drawer" hidden role="dialog" aria-label="Main navigation"><nav class="tabs" aria-label="Main navigation"><button class="tab active" data-tab="voice"> <span>◉</span> VOICE ENTRY</button><button class="tab" data-tab="data"><span>▤</span> MILK DATA</button><button class="tab" data-tab="grocery"><span>▣</span> GROCERY</button><button class="tab" data-tab="other"><span>＋</span> OTHER</button><button class="tab" data-tab="payments"><span>₹</span> PAYMENTS</button><button class="tab" data-tab="recurring"><span>↻</span> RECURRING &amp; ADVANCES</button><button class="tab" data-tab="reports"><span>▧</span> ANALYTICS &amp; REPORTS</button></nav></div>
 
@@ -25,8 +25,10 @@
             <div class="form-field"><label for="manualType">EXPENSE TYPE</label><select id="manualType"><option value="milk">Milk</option><option value="grocery">Grocery</option><option value="other">Other expense</option></select></div>
             <div class="form-field"><label for="manualDate">DATE</label><input id="manualDate" type="date"></div>
             <div class="form-field manual-milk-field"><label for="manualQuantity">QUANTITY (LITRES)</label><input id="manualQuantity" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 1.5"></div>
-            <div class="form-field manual-grocery-field" hidden><label for="manualCategory">CATEGORY</label><select id="manualCategory"><option>Vegetables</option><option>Fruits</option><option>Groceries</option><option>Household</option><option>Other</option></select></div>
-            <div class="form-field manual-grocery-field" hidden><label for="manualItem">ITEM / DESCRIPTION</label><input id="manualItem" maxlength="100" placeholder="e.g. Tomato, rice"></div>
+            <div class="form-field manual-grocery-field" hidden><label for="manualCategory">GROCERY HEAD</label><select id="manualCategory"><option>Vegetables</option><option>Fruits</option><option>Groceries</option><option>Household</option><option>Other</option></select></div>
+            <div class="form-field manual-grocery-field" hidden><label for="manualSubcategory">SUB-HEAD (OPTIONAL)</label><select id="manualSubcategory"><option value="">None</option></select></div>
+            <div class="form-field manual-grocery-field" hidden><label for="manualSubsubcategory">SUB-SUB-HEAD (OPTIONAL)</label><select id="manualSubsubcategory"><option value="">None</option></select></div>
+            <div class="form-field manual-grocery-field" hidden><label for="manualItem">ITEM / DESCRIPTION (OPTIONAL)</label><input id="manualItem" maxlength="100" placeholder="e.g. Tomato, rice — or leave blank"></div>
             <div class="form-field manual-other-field" hidden><label for="manualHead">EXPENSE HEAD</label><input id="manualHead" maxlength="50" placeholder="e.g. Travel"></div>
             <div class="form-field manual-other-field" hidden><label for="manualSubhead">SUBCATEGORY</label><input id="manualSubhead" maxlength="60" placeholder="e.g. Varkala"></div>
             <div class="form-field manual-other-field full" hidden><label for="manualDescription">DESCRIPTION / PURPOSE</label><input id="manualDescription" maxlength="160" placeholder="e.g. Beach transport"></div>
@@ -56,17 +58,26 @@
         <div class="other-mic-card grocery-voice"><p class="card-label">SPEAK YOUR PURCHASE</p><button id="groceryMicBtn" class="mic-button other-mic" aria-label="Speak grocery purchase"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 16v4m-4 0h8"/></svg></button><div id="groceryMicStatus" class="mic-status">TAP TO SPEAK</div><p class="hint">“Tomatoes 40 rupees” or “Rice 500 rupees”</p><p id="groceryTranscript" class="grocery-transcript"></p></div>
         <div class="grocery-form">
           <div class="form-field"><label for="expenseDate">PURCHASE DATE</label><input id="expenseDate" type="date"></div>
-          <div class="form-field"><label for="expenseCategory">CATEGORY</label><select id="expenseCategory"><option>Vegetables</option><option>Fruits</option><option>Groceries</option><option>Household</option><option>Other</option></select></div>
-          <div class="form-field"><label for="expenseItem">ITEM / DESCRIPTION</label><input id="expenseItem" type="text" maxlength="100" placeholder="e.g. Tomato, rice, oil"></div>
+          <div class="form-field"><label for="expenseCategory">GROCERY HEAD</label><select id="expenseCategory"><option>Vegetables</option><option>Fruits</option><option>Groceries</option><option>Household</option><option>Other</option></select></div>
+          <div class="form-field"><label for="expenseSubcategory">SUB-HEAD (OPTIONAL)</label><select id="expenseSubcategory"><option value="">None</option></select></div>
+          <div class="form-field full"><label for="expenseSubsubcategory">SUB-SUB-HEAD (OPTIONAL)</label><select id="expenseSubsubcategory"><option value="">None</option></select></div>
+          <div class="form-field full"><label for="expenseItem">ITEM / DESCRIPTION (OPTIONAL)</label><input id="expenseItem" type="text" maxlength="100" placeholder="e.g. Tomato, rice, oil — or leave blank"></div>
           <div class="form-field"><label for="expenseAmount">AMOUNT (₹)</label><input id="expenseAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 120"></div>
           <div class="form-field"><label for="groceryPaymentMode">PAYMENT MODE (OPTIONAL)</label><select id="groceryPaymentMode"><option value="">NOT SPECIFIED (OPTIONAL)</option><option value="CASH">CASH — PAID, NO DUE</option><option value="UPI">UPI — PAID, NO DUE</option><option value="CREDIT">CREDIT — CREATE PENDING DUE</option></select></div><div class="form-field full"><label for="expenseNotes">NOTES (OPTIONAL)</label><input id="expenseNotes" type="text" maxlength="200" placeholder="Shop name or extra details"></div>
           <button id="saveExpenseBtn" class="primary-btn full">SAVE GROCERY EXPENSE <span>↗</span></button>
           <div id="expenseStatus" class="status-message full" role="status"></div>
         </div>
+        <div class="records-head"><h3>Manage grocery heads</h3><span>CUSTOMISE</span></div>
+        <div class="grocery-form">
+          <div class="form-field"><label for="newGroceryHeadName">NEW GROCERY HEAD</label><input id="newGroceryHeadName" maxlength="50" placeholder="e.g. Raja Mama Shop"></div><button id="addGroceryHeadBtn" class="outline-btn add-category-btn" type="button">＋ ADD HEAD</button>
+          <div class="form-field full"><label for="newGrocerySubheadName">NEW SUB-HEAD UNDER SELECTED HEAD</label><input id="newGrocerySubheadName" maxlength="60" placeholder="e.g. Vegetables"></div><button id="addGrocerySubheadBtn" class="outline-btn full" type="button">＋ ADD SUB-HEAD</button>
+          <div class="form-field full"><label for="newGrocerySubsubheadName">NEW SUB-SUB-HEAD UNDER SELECTED SUB-HEAD</label><input id="newGrocerySubsubheadName" maxlength="60" placeholder="e.g. Monthly bill"></div><button id="addGrocerySubsubheadBtn" class="outline-btn full" type="button">＋ ADD SUB-SUB-HEAD</button>
+          <button id="openGroceryCatEditor" class="outline-btn full cat-editor-open" type="button">✎ EDIT / RENAME / DELETE GROCERY HEADS</button><div id="groceryHeadStatus" class="status-message full"></div>
+        </div>
         <div class="records-head"><h3>Monthly grocery history</h3></div>
         <div class="filters"><div><label for="groceryMonth">MONTH</label><select id="groceryMonth"><option value="">Select month</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></div><div><label for="groceryYear">YEAR</label><select id="groceryYear"><option value="2026">2026</option></select></div></div>
         <div class="stats-grid"><article class="stat-card"><span>TOTAL EXPENSE</span><strong id="groceryTotal">₹0.00</strong></article><article class="stat-card"><span>PURCHASES</span><strong id="groceryCount">0</strong></article></div>
-        <div class="table-wrap grocery-table"><table><thead><tr><th>DATE</th><th>CATEGORY / ITEM</th><th>AMOUNT</th><th>ACTION</th></tr></thead><tbody id="groceryRecords"><tr><td colspan="3" class="empty">No grocery expenses for this month.</td></tr></tbody></table></div>
+        <div class="table-wrap grocery-table"><table><thead><tr><th>DATE</th><th>HEAD / DETAILS</th><th>AMOUNT</th><th>ACTION</th></tr></thead><tbody id="groceryRecords"><tr><td colspan="3" class="empty">No grocery expenses for this month.</td></tr></tbody></table></div>
         <button id="refreshGroceryBtn" class="outline-btn">↻ REFRESH GROCERY DATA</button>
       </section>
       <section id="otherPanel" class="panel" hidden>
@@ -154,5 +165,5 @@
       <div class="delete-actions"><button id="cancelDeleteBtn" class="outline-btn">CANCEL</button><button id="confirmDeleteBtn" class="danger-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7"/></svg> DELETE</button></div>
     </div>
   </div>
-  <script src="script.js?v=83"></script>
+  <script src="script.js?v=84"></script>
 </body></html>

@@ -279,8 +279,20 @@ function collectRows_(years,months,want){
   return out;
 }
 const AFV_TYPE_NAME_={milk:'Milk',grocery:'Grocery',other:'Other'};
+/** Milk is shown day by day only in the Milk tab/report. Analytics and filtered reports get ONE row per month. */
+function milkMonthly_(rows){
+  const g={},out=[];
+  rows.forEach(r=>{
+    if(r.type!=='milk'||r.monthly){out.push(r);return;}
+    const k=String(r.date).slice(0,7),x=g[k]||(g[k]={date:k,type:'milk',category:'MILK',subcategory:'',subsubcategory:'',details:'',item:'',notes:'',quantity:0,amount:0,days:0,monthly:true});
+    x.quantity+=Number(r.quantity)||0;x.amount+=Number(r.amount)||0;x.days++;
+  });
+  Object.keys(g).forEach(k=>{const x=g[k];x.quantity=r2_(x.quantity);x.amount=r2_(x.amount);x.details='MONTH TOTAL · '+x.quantity.toFixed(2)+' LITRES · '+x.days+' DAY'+(x.days===1?'':'S');out.push(x);});
+  return out;
+}
 function pdfRow_(r){
   const cat=[r.category,r.subcategory,r.subsubcategory].filter(Boolean).join(' / ');
+  if(r.type==='milk'&&r.monthly)return [r.date,'Milk','Month total · '+r.days+' day'+(r.days===1?'':'s'),r.quantity.toFixed(2)+' L','₹'+(r.quantity?r.amount/r.quantity:0).toFixed(2)+'/L',r.amount];
   if(r.type==='milk')return [r.date,'Milk','Milk purchase',r.quantity.toFixed(2)+' L','₹'+(r.quantity?r.amount/r.quantity:0).toFixed(2)+'/L',r.amount];
   return [r.date,AFV_TYPE_NAME_[r.type]+' · '+cat,r.details,'','',r.amount];
 }
@@ -310,7 +322,8 @@ function generatePdfReport_(p) {
   const milkOn=type==='milk'||type==='combined'||type==='annual'||(type==='filtered'&&keyword&&('milk'.includes(keyword)||keyword.includes('milk')));
   const groceryOn=type==='grocery'||type==='combined'||type==='annual'||type==='filtered';
   const otherOn=type==='other'||type==='combined'||type==='annual'||type==='filtered';
-  const src=collectRows_(per.years,per.months,{milk:milkOn,grocery:groceryOn,other:otherOn});
+  const src0=collectRows_(per.years,per.months,{milk:milkOn,grocery:groceryOn,other:otherOn});
+  const src=type==='filtered'?milkMonthly_(src0):src0;
   const rows=[];
   src.forEach(x=>{
     if(x.type==='milk'){rows.push(pdfRow_(x));return;}
@@ -346,10 +359,10 @@ function pdfAnalytics_(p){
   }
   const type=String(p.type||'all'),cat=String(p.category||''),sub=String(p.subcategory||''),subsub=String(p.subsubcategory||''),q=String(p.q||'').trim().toLowerCase();
   const min=p.min===undefined||p.min===''?null:Number(p.min),max=p.max===undefined||p.max===''?null:Number(p.max);
-  const src=collectRows_(years,months,{milk:type==='all'||type==='milk',grocery:type==='all'||type==='grocery',other:type==='all'||type==='other'})
+  const src=milkMonthly_(collectRows_(years,months,{milk:type==='all'||type==='milk',grocery:type==='all'||type==='grocery',other:type==='all'||type==='other'})
     .filter(r=>r.date>=start&&r.date<=end&&(!cat||r.category===cat)&&(!sub||r.subcategory===sub)&&(!subsub||r.subsubcategory===subsub)
-      &&(!q||(r.category+' '+r.subcategory+' '+r.subsubcategory+' '+r.details+' '+r.type).toLowerCase().includes(q))
-      &&(min===null||r.amount>=min)&&(max===null||r.amount<=max));
+      &&(!q||(r.category+' '+r.subcategory+' '+r.subsubcategory+' '+r.details+' '+r.type).toLowerCase().includes(q)))
+  ).filter(r=>(min===null||r.amount>=min)&&(max===null||r.amount<=max));
   const rows=src.map(pdfRow_).sort((a,b)=>a[0].localeCompare(b[0]));
   const total=rows.reduce((s,r)=>s+r[5],0);
   const f=[];

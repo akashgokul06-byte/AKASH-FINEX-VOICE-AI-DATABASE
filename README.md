@@ -1,3 +1,8 @@
+## v90 — Milk in analytics is monthly
+- Milk day-by-day rows now appear only in the Milk tab. Advanced Analytics, its CSV export, the Intelligence panel and analytics/filtered PDFs show ONE milk row per month (litres and cost for the selected period, up to today for the current month).
+- Daily-peak charts and "largest day" figures no longer include milk; milk is counted in monthly totals.
+- Apps Script: paste the new Code.gs and deploy a NEW VERSION.
+
 ## v84_3_0 changes
 - Recurring: each recurring item is now a compact card with an EDIT drawer (due day, pays-for month, fixed payment mode, change amount).
 - Salary / "Previous month" recurring: November work is due and paid in December (labelled "November 2026"), same logic as milk. Salary categories default to this automatically; existing entries are relabelled on the next Payment Centre load.

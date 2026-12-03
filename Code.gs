@@ -1293,14 +1293,17 @@ function getPaymentData_(y,m){
   validatePeriod_(y,m);
   const generated=maintainPayments_();
   const s=paymentSheet_(),n=s.getLastRow(),pending=[],paid=[],tx=allTxns_(),byDue={};
-  const tplMode={},rt=recurringSheet_(),rtn=rt.getLastRow();
-  if(rtn>1)rt.getRange(2,1,rtn-1,14).getValues().forEach(r=>{tplMode[String(r[0])]=String(r[12]||'').toUpperCase();});
+  const tplMode={},tplPays={},rt=recurringSheet_(),rtn=rt.getLastRow();
+  if(rtn>1)rt.getRange(2,1,rtn-1,14).getValues().forEach(r=>{tplMode[String(r[0])]=String(r[12]||'').toUpperCase();tplPays[String(r[0])]=paysForOf_(r);});
   tx.forEach(x=>{(byDue[x.dueId]||(byDue[x.dueId]=[])).push(x);});
   Object.keys(byDue).forEach(k=>byDue[k].sort((a,b)=>a.paymentDate.localeCompare(b.paymentDate)||a.recordedAt-b.recordedAt));
   if(n>1)s.getRange(2,1,n-1,10).getValues().forEach(r=>{
     const amount=Number(r[4])||0,paidAmount=Number(r[5])||0,balance=r2_(Math.max(0,amount-paidAmount));
     const pm=String(r[8]||'').match(/^(?:MILK|REC-.*)-(\d{4}-\d{2})$/),x={paymentId:String(r[0]),type:String(r[1]),date:r[2] instanceof Date?iso_(r[2]):'',period:pm?pm[1]:(r[2] instanceof Date?iso_(r[2]).slice(0,7):''),description:String(r[3]),amount:amount,paidAmount:paidAmount,balance:balance,status:statusOf_(amount,paidAmount),paidDate:r[7] instanceof Date?iso_(r[7]):'',source:String(r[8]||'')};
-    const km=x.source.match(/^REC-(.*)-\d{4}-\d{2}$/);if(km){x.templateId=km[1];x.defaultMode=tplMode[km[1]]||'';x.hasAdvance=x.description.indexOf('advance deduction')>=0;}
+    const km=x.source.match(/^REC-(.*)-\d{4}-\d{2}$/);if(km){x.templateId=km[1];x.defaultMode=tplMode[km[1]]||'';
+      // v88: an entry that pays for the PREVIOUS month (salary) belongs to that month in the month filter, like a milk bill; its due date is unchanged
+      if((tplPays[km[1]]||'SAME')==='PREVIOUS'&&/^\d{4}-\d{2}$/.test(x.period)){let py=Number(x.period.slice(0,4)),pmn=Number(x.period.slice(5,7))-1;if(pmn<1){pmn=12;py--;}x.period=mk_(py,pmn);}
+      x.hasAdvance=x.description.indexOf('advance deduction')>=0;}
     x.payments=(byDue[x.paymentId]||[]).map(t=>({txnId:t.txnId,date:t.paymentDate,amount:t.amount,mode:t.mode,remaining:t.remaining}));
     if(balance>0.004)pending.push(x);
   });

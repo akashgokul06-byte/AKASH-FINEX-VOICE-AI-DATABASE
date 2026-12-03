@@ -143,54 +143,86 @@ function amountFrom(text){
   if(m)return Number((m[1]||m[2]).replace(',','.'));
   const n=text.match(/\d+(?:[,.]\d{1,2})?/g);return n?Number(n[n.length-1].replace(',','.')):null;
 }
-function parseCommonSpeech(text){
- const drafts=[];
- const csv=String(text).split(',').map(x=>x.trim()).filter(Boolean);
- if(csv.length>=4 && /other expenses|other expense|பிற செலவு/i.test(csv[0])){
-  const amount=Number(csv[csv.length-1].replace(/[^0-9.]/g,''));
-  if(amount>0){drafts.push({type:'other',date:localISO(),head:csv[0],subhead:csv[1],subsubhead:csv[2],description:'',amount,label:csv[0]+' · '+csv[1]+' · '+csv[2]});commonDrafts=drafts;renderCommonDrafts();$('parseMessage').textContent='One hierarchical expense detected. Confirm the category levels and amount before saving.';$('saveBtn').disabled=false;$('retryBtn').hidden=false;return;}
- }
- const parts=splitVoiceSegments(text);let pendingDate=localISO(),pendingMilk=false;
+/* ---------- Generic voice entry ----------
+   Say:  [date]  [final category name]  [amount]  [cash / upi / credit]
+   e.g. “3rd December Vijaya 500 cash”.  The category is found by matching the spoken words against the LAST level of
+   every head you created (Other and Grocery) — nothing is hard-coded to particular expenses. */
+let afvVoiceCatalog=null,afvVoiceCatalogAt=0;
+async function afvLoadVoiceCatalog(force){
+ if(!force&&afvVoiceCatalog&&Date.now()-afvVoiceCatalogAt<30000)return afvVoiceCatalog;
+ const [o,g]=await Promise.all([api({action:'otherSetup'}),api({action:'grocerySetup'})]);
+ const leaves=[];
+ const add=(type,heads)=>(heads||[]).forEach(h=>{
+  const subs=h.subheads||[];
+  if(!subs.length){leaves.push({type,head:h.name,sub:'',subsub:'',leaf:h.name});return}
+  subs.forEach(sb=>{const ss=sb.subsubheads||[];
+   if(!ss.length){leaves.push({type,head:h.name,sub:sb.name,subsub:'',leaf:sb.name});return}
+   ss.forEach(z=>leaves.push({type,head:h.name,sub:sb.name,subsub:z,leaf:z}))})});
+ add('other',o.heads);add('grocery',g.heads);
+ leaves.forEach((l,i)=>{l.id=String(i);l.label=[l.head,l.sub,l.subsub].filter(Boolean).join(' › ')+(l.type==='grocery'?'  · Grocery':'')});
+ afvVoiceCatalog={leaves};afvVoiceCatalogAt=Date.now();return afvVoiceCatalog;
+}
+const AFV_FILLER=new Set(['rs','rupee','rupees','paid','pay','by','in','on','for','the','a','an','of','to','and','with','amount','date','mode','payment','spent','spend','bought','today','yesterday','at','ரூபாய்','இன்று','நேற்று']);
+const AFV_ALIASES={vegetables:['காய்கறி','காய்கறிகள்','vegetable','veggies'],fruits:['பழம்','பழங்கள்','fruit'],groceries:['மளிகை','கிராசரி','grocery'],household:['வீட்டு','home']};
+function afvNorm(t){return String(t||'').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim()}
+function afvLev(a,b){const m=a.length,n=b.length;if(Math.abs(m-n)>1)return 9;const d=Array.from({length:m+1},(_,i)=>[i]);for(let j=1;j<=n;j++)d[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[m][n]}
+function afvWordHit(tok,words){return words.some(w=>w===tok||(tok.length>=5&&w.length>=5&&afvLev(tok,w)<=1))}
+function afvScoreLeaf(l,words,norm){
+ const ln=afvNorm(l.leaf);if(!ln)return 0;const hay=' '+norm+' ',toks=ln.split(' ');let sc=0;
+ if(hay.includes(' '+ln+' '))sc=100+ln.length;
+ else{const hit=toks.filter(t=>afvWordHit(t,words)).length;if(hit===toks.length)sc=80+ln.length;else if(toks.length>1&&hit/toks.length>=0.5)sc=40*hit/toks.length;else if((AFV_ALIASES[ln]||[]).some(a=>hay.includes(' '+a)))sc=90;else return 0}
+ [l.sub,l.head].forEach(n=>{const nn=afvNorm(n);if(nn&&nn!==ln&&hay.includes(' '+nn+' '))sc+=5});
+ return sc;
+}
+function afvSpokenMode(t){
+ if(/\b(upi|gpay|g pay|google pay|phonepe|phone pe|paytm|online)\b|யுபிஐ|ஜிபே/i.test(t))return 'UPI';
+ if(/\bcredit\b|\bon credit\b|கடன்|கிரெடிட்/i.test(t))return 'CREDIT';
+ if(/\bcash\b|கேஷ்|ரொக்கம்/i.test(t))return 'CASH';
+ return '';
+}
+const AFV_MODE_RE=/\b(upi|gpay|g pay|google pay|phonepe|phone pe|paytm|online|credit|cash)\b|யுபிஐ|ஜிபே|கடன்|கிரெடிட்|கேஷ்|ரொக்கம்/ig;
+async function parseCommonSpeech(text){
+ let cat={leaves:[]};try{cat=await afvLoadVoiceCatalog()}catch(e){}
+ const drafts=[],parts=splitVoiceSegments(text);let lastDate=localISO(),pendingMilk=false;
  for(const part of parts){
-  const extracted=extractSpokenDate(part);pendingDate=extracted.date;
-  const cleaned=extracted.text.replace(/\btoday\b|\bon\b|இன்று/ig,' ').trim();
-  const l=part.toLowerCase();
-  if(/milk|மில்க்|பால்/.test(l))pendingMilk=true;
+  const ex=extractSpokenDate(part),l=part.toLowerCase();
+  let date=ex.text!==part?ex.date:null;
+  if(!date&&/\byesterday\b|நேற்று/.test(l))date=localISO(new Date(Date.now()-86400000));
+  if(!date&&/\btoday\b|இன்று/.test(l))date=localISO();
+  if(!date)date=lastDate;lastDate=date;
+  const cleaned=ex.text.replace(/\btoday\b|\byesterday\b|\bon\b|இன்று|நேற்று/ig,' ').replace(/\s+/g,' ').trim();
+  const hasMoney=/₹|\brs\.?\b|rupee|ரூபாய்/i.test(part);
+  if(/milk|மில்க்|பால்/.test(l)&&!hasMoney)pendingMilk=true;
   if(pendingMilk){
    const qty=parseQuantity(cleaned);
-   if(qty){drafts.push({type:'milk',date:pendingDate,quantity:qty,label:'Milk',detail:qty+' litres',amount:null});pendingMilk=false;continue;}
+   if(qty){drafts.push({type:'milk',date,quantity:qty,label:'Milk',detail:qty+' litres',amount:null});pendingMilk=false;continue}
    if(/milk|மில்க்|பால்/.test(l))continue;
   }
-  const amt=amountFrom(part);if(!(amt>0))continue;
-  if(/vegetable|காய்கறி|தக்காளி|வெங்காயம்|உருளைக்கிழங்கு/.test(l)){
-   drafts.push({type:'grocery',date:pendingDate,category:'Vegetables',item:cleaned.replace(/\\d+(?:[,.]\\d+)?\\s*(?:rupees?|rs\\.?|ரூபாய்)?/ig,'').replace(/vegetables?|காய்கறி/ig,'').trim()||'Vegetables',amount:amt,label:'Vegetables'});continue;
-  }
-  if(/fruit|பழம்|வாழைப்பழம்/.test(l)){drafts.push({type:'grocery',date:pendingDate,category:'Fruits',item:'Fruits',amount:amt,label:'Fruits'});continue;}
-  if(/grocery|groceries|கிராசரி|மளிகை/.test(l)){drafts.push({type:'grocery',date:pendingDate,category:'Groceries',item:'Groceries',amount:amt,label:'Groceries'});continue;}
-  if(/household|வீட்டு/.test(l)){drafts.push({type:'grocery',date:pendingDate,category:'Household',item:'Household',amount:amt,label:'Household'});continue;}
-  if(/travel|trip|ooty|ஊட்டி|பயணம்/.test(l)){
-   let detail=cleaned
-    .replace(/travel|trips?|ஊட்டி|பயணம்/ig,' ')
-    .replace(/\\b(?:rs\\.?|rupees?)\\b|ரூபாய்/ig,' ')
-    .replace(/₹?\\s*\\d+(?:[,.]\\d+)?/g,' ')
-    .replace(/[,:-]/g,' ').replace(/\\s+/g,' ').trim();
-   // First spoken place = subcategory; next activity/head = sub-subcategory;
-   // any remaining words = description (e.g. "myself and Tarun").
-   const words=detail.split(' ').filter(Boolean);
-   const place=/ooty|ஊட்டி/i.test(part)?'Ooty':(words.shift()||'Travel');
-   const activity=words.shift()||'';
-   const description=words.join(' ').trim();
-   drafts.push({type:'other',date:pendingDate,head:'Travel',subhead:place,subsubhead:activity,description,amount:amt,label:'Travel · '+place+(activity?' · '+activity:'')});continue;
-  }
+  const mode=afvSpokenMode(cleaned),rest=cleaned.replace(AFV_MODE_RE,' ').replace(/\s+/g,' ').trim();
+  const amt=amountFrom(rest);if(!(amt>0))continue;
+  const norm=afvNorm(rest.replace(/₹?\s*\d+(?:[.,]\d+)?/g,' ')),words=norm.split(' ').filter(Boolean);
+  const scored=cat.leaves.map(x=>({x,sc:afvScoreLeaf(x,words,norm)})).filter(z=>z.sc>0).sort((a,b)=>b.sc-a.sc),best=scored.length?scored[0].x:null;
+  const used=new Set();if(best)[best.leaf,best.sub,best.head].forEach(n=>afvNorm(n).split(' ').forEach(w=>used.add(w)));
+  const desc=words.filter(w=>!used.has(w)&&!AFV_FILLER.has(w)&&!/^\d+$/.test(w)&&!(best&&afvWordHit(w,afvNorm(best.leaf).split(' ')))).join(' ');
+  drafts.push({type:best?best.type:'other',date,amount:amt,paymentMode:mode,leafId:best?best.id:'',head:best?best.head:'',sub:best?best.sub:'',subsub:best?best.subsub:'',description:best?desc:desc,label:best?best.label:'Choose a category'});
  }
  commonDrafts=drafts;renderCommonDrafts();
- $('parseMessage').textContent=drafts.length?drafts.length+' expense item(s) detected. Review each item and correct anything before saving.':'No expenses detected. Try: “Milk one and a half litres”, “Milk one point two five litres”, or “Milk November 10th 2026 one litre”.';
+ $('parseMessage').textContent=drafts.length?(drafts.some(d=>d.type!=='milk'&&!d.leafId)?'Some entries need a category — pick it from the list. ':'')+drafts.length+' expense item(s) detected. Check each one before saving.':'Nothing understood. Say the date, the category name, the amount and cash / UPI / credit — for example: “3rd December Vijaya 500 cash”. For milk say: “Milk one and a half litres”.';
  $('saveBtn').disabled=!drafts.length;$('retryBtn').hidden=!drafts.length;
 }
 function renderCommonDrafts(){
-  const host=$('commonDrafts');
-  host.innerHTML=commonDrafts.map((d,i)=>`<div class="common-draft"><div class="common-draft-top"><strong>${escapeHtml(d.label)}</strong><span>${d.type==='milk'?'MILK':d.type==='grocery'?'GROCERY':'OTHER'}</span></div><div class="common-draft-fields">${d.type==='milk'?`<label>Litres<input data-i="${i}" data-k="quantity" type="number" min="0.01" step="0.01" value="${d.quantity}"></label>`:`<label>${d.type==='grocery'?'Item':'Subcategory'}<input data-i="${i}" data-k="${d.type==='grocery'?'item':'subhead'}" value="${escapeHtml(d.type==='grocery'?d.item:d.subhead)}"></label>${d.type==='other'?`<label>Sub-subcategory<input data-i="${i}" data-k="subsubhead" value="${escapeHtml(d.subsubhead||'')}"></label><label>Description<input data-i="${i}" data-k="description" value="${escapeHtml(d.description||'')}"></label>`:''}<label>Amount (₹)<input data-i="${i}" data-k="amount" type="number" min="1" step="0.01" value="${d.amount}"></label><label>Payment mode (optional)<select data-i="${i}" data-k="paymentMode"><option value="" ${d.paymentMode?'':'selected'}>Not specified</option><option value="CASH" ${d.paymentMode==='CASH'?'selected':''}>Cash — no due</option><option value="UPI" ${d.paymentMode==='UPI'?'selected':''}>UPI — no due</option><option value="CREDIT" ${d.paymentMode==='CREDIT'?'selected':''}>Credit — pending due</option></select></label>`}<label>Date<input data-i="${i}" data-k="date" type="date" value="${d.date}"></label>${d.type==='milk'?`<span class="draft-rate">Rate applied automatically: ₹${appRate.toFixed(2)}/L</span>`:''}</div></div>`).join('');
-  host.querySelectorAll('input,select').forEach(el=>el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{const d=commonDrafts[Number(el.dataset.i)];const k=el.dataset.k;d[k]=k==='amount'||k==='quantity'?Number(el.value):el.value;}));
+  const host=$('commonDrafts'),leaves=(afvVoiceCatalog&&afvVoiceCatalog.leaves)||[];
+  const modeSel=d=>`<label>Payment mode<select data-i="${commonDrafts.indexOf(d)}" data-k="paymentMode"><option value="" ${d.paymentMode?'':'selected'}>Not specified</option><option value="CASH" ${d.paymentMode==='CASH'?'selected':''}>Cash — no due</option><option value="UPI" ${d.paymentMode==='UPI'?'selected':''}>UPI — no due</option><option value="CREDIT" ${d.paymentMode==='CREDIT'?'selected':''}>Credit — pending due</option></select></label>`;
+  host.innerHTML=commonDrafts.map((d,i)=>{
+   if(d.type==='milk')return `<div class="common-draft"><div class="common-draft-top"><strong>Milk</strong><span>MILK</span></div><div class="common-draft-fields"><label>Litres<input data-i="${i}" data-k="quantity" type="number" min="0.01" step="0.01" value="${d.quantity}"></label><label>Date<input data-i="${i}" data-k="date" type="date" value="${d.date}"></label><span class="draft-rate">Rate applied automatically: ₹${appRate.toFixed(2)}/L</span></div></div>`;
+   const opts='<option value="">— choose category —</option>'+leaves.map(x=>`<option value="${x.id}" ${x.id===d.leafId?'selected':''}>${escapeHtml(x.label)}</option>`).join('');
+   return `<div class="common-draft"><div class="common-draft-top"><strong>${escapeHtml(d.label)}</strong><span>${d.type==='grocery'?'GROCERY':'OTHER'}</span></div><div class="common-draft-fields"><label>Category<select data-i="${i}" data-k="leafId">${opts}</select></label><label>Amount (₹)<input data-i="${i}" data-k="amount" type="number" min="1" step="0.01" value="${d.amount}"></label>${modeSel(d)}<label>Note (optional)<input data-i="${i}" data-k="description" value="${escapeHtml(d.description||'')}"></label><label>Date<input data-i="${i}" data-k="date" type="date" value="${d.date}"></label></div></div>`;
+  }).join('');
+  host.querySelectorAll('input,select').forEach(el=>el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{
+   const d=commonDrafts[Number(el.dataset.i)],k=el.dataset.k;
+   if(k==='leafId'){const x=leaves.find(v=>v.id===el.value);d.leafId=el.value;d.type=x?x.type:'other';d.head=x?x.head:'';d.sub=x?x.sub:'';d.subsub=x?x.subsub:'';d.label=x?x.label:'Choose a category';const t=el.closest('.common-draft').querySelector('.common-draft-top');if(t){t.querySelector('strong').textContent=d.label;t.querySelector('span').textContent=d.type==='grocery'?'GROCERY':'OTHER'}return}
+   d[k]=k==='amount'||k==='quantity'?Number(el.value):el.value;
+  }));
 }
 function initSpeech(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -204,22 +236,18 @@ function initSpeech(){
 $('micBtn').addEventListener('click',()=>{if(!recognition)initSpeech();if(!recognition)return;recognition.lang=$('voiceLanguage').value;try{recognition.start()}catch(e){showStatus('Microphone is already active. Please wait.',true)}});
 $('retryBtn').addEventListener('click',()=>{commonDrafts=[];renderCommonDrafts();$('saveBtn').disabled=true;$('transcript').textContent='Your spoken expenses will appear here…';$('retryBtn').hidden=true;showStatus('')});
 $('saveBtn').addEventListener('click',async()=>{
- if(!commonDrafts.length)return;$('saveBtn').disabled=true;showStatus('Saving expenses…');let saved=0;
+ if(!commonDrafts.length)return;
+ if(commonDrafts.some(d=>d.type!=='milk'&&!d.leafId)){showStatus('Choose a category for every entry before saving.',true);return}
+ $('saveBtn').disabled=true;showStatus('Saving expenses…');let saved=0;
  try{
   for(const d of commonDrafts){
    if(d.type==='milk')await api({action:'save',date:d.date,quantity:String(d.quantity)});
-   else if(d.type==='grocery')await api({action:'saveExpense',date:d.date,category:d.category,item:d.item||'',amount:String(d.amount),notes:'',paymentMode:d.paymentMode||''});
-   else{
-    let setup=await api({action:'otherSetup'});let h=(setup.heads||[]).find(x=>x.name.toLowerCase()===d.head.toLowerCase());
-    if(!h){await api({action:'addOtherHead',name:d.head});setup=await api({action:'otherSetup'});h=(setup.heads||[]).find(x=>x.name.toLowerCase()===d.head.toLowerCase());}
-    let sub=d.subhead||'';if(sub&&!((h?.subheads||[]).some(x=>(typeof x==='string'?x:x.name).toLowerCase()===sub.toLowerCase())))await api({action:'addOtherSubhead',head:d.head,name:sub});
-    if(d.subsubhead)await api({action:'addOtherSubsubhead',head:d.head,subhead:sub,name:d.subsubhead});
-    await api({action:'saveOtherExpense',date:d.date,head:d.head,subhead:sub,subsubhead:d.subsubhead||'',description:d.description||'',amount:String(d.amount),paymentMode:d.paymentMode||''});
-   }
+   else if(d.type==='grocery')await api({action:'saveExpense',date:d.date,category:d.head,subcategory:d.sub||'',subsubcategory:d.subsub||'',item:d.description||'',amount:String(d.amount),notes:'',paymentMode:d.paymentMode||''});
+   else await api({action:'saveOtherExpense',date:d.date,head:d.head,subhead:d.sub||'',subsubhead:d.subsub||'',description:d.description||'',amount:String(d.amount),paymentMode:d.paymentMode||''});
    saved++;
   }
-  const savedTypes=new Set(commonDrafts.map(x=>x.type));showStatus(`Successfully saved ${saved} expense item(s).`);commonDrafts=[];renderCommonDrafts();$('transcript').textContent='Saved successfully.';$('parseMessage').textContent='Your expenses have been added to their respective records.';if(savedTypes.has('milk'))loadMonth();if(savedTypes.has('grocery'))loadGrocery();if(savedTypes.has('other'))loadOtherExpenses();
- }catch(e){showStatus(`Saved ${saved} item(s). ${e.message}`,true)}finally{$('saveBtn').disabled=!commonDrafts.length}
+  const savedTypes=new Set(commonDrafts.map(x=>x.type));showStatus(`Successfully saved ${saved} expense item(s).`);commonDrafts=[];renderCommonDrafts();$('transcript').textContent='Saved successfully.';$('parseMessage').textContent='Your expenses have been added to their respective records.';$('retryBtn').hidden=true;if(savedTypes.has('milk'))loadMonth();if(savedTypes.has('grocery'))loadGrocery();if(savedTypes.has('other'))loadOtherExpenses();
+ }catch(e){showStatus(`Saved ${saved} item(s). ${e.message}`,true);commonDrafts=commonDrafts.slice(saved);renderCommonDrafts()}finally{$('saveBtn').disabled=!commonDrafts.length}
 });
 function setupFilters(init){
  const now=new Date(),month=Number(init.currentMonth)||now.getMonth()+1,year=Number(init.currentYear)||now.getFullYear();
@@ -468,14 +496,14 @@ function populateHeadSelects(){
 function updateSubheadOptions(){
   const h=otherHeads.find(x=>x.name===$('otherHead').value);
   const subs=(h&&h.subheads)||[];
-  $('otherSubhead').innerHTML=subs.length?subs.map(s=>`<option value="${escapeHtml(typeof s==='string'?s:s.name)}">${escapeHtml(typeof s==='string'?s:s.name)}</option>`).join(''):'<option value="">No subhead yet – add one below</option>';updateSubsubheadOptions();
+  $('otherSubhead').innerHTML=subs.length?subs.map(s=>`<option value="${escapeHtml(typeof s==='string'?s:s.name)}">${escapeHtml(typeof s==='string'?s:s.name)}</option>`).join(''):'<option value="">No subhead yet – add one below</option>';afvShowLevel($('otherSubhead'),subs.length>0);updateSubsubheadOptions();
 }
 async function loadOtherHeads(freshData=null){
   try{const d=freshData||await api({action:'otherSetup'});otherHeads=d.heads||[];populateHeadSelects();fillExpenseFilterOptions()}
   catch(e){headStatus(e.message,true)}
 }
 $('otherHead').addEventListener('change',updateSubheadOptions);$('otherSubhead').addEventListener('change',updateSubsubheadOptions);
-function updateSubsubheadOptions(){const h=otherHeads.find(x=>x.name===$('otherHead').value);const s=(h?.subheads||[]).find(x=>(typeof x==='string'?x:x.name)===$('otherSubhead').value);const arr=(s&&s.subsubheads)||[];const el=$('otherSubsubhead');if(el)el.innerHTML=arr.length?arr.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join(''):'<option value="">No sub-subcategory</option>';}
+function updateSubsubheadOptions(){const h=otherHeads.find(x=>x.name===$('otherHead').value);const s=(h?.subheads||[]).find(x=>(typeof x==='string'?x:x.name)===$('otherSubhead').value);const arr=(s&&s.subsubheads)||[];const el=$('otherSubsubhead');if(el)el.innerHTML=arr.length?arr.map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join(''):'<option value="">No sub-subcategory</option>';afvShowLevel(el,arr.length>0);}
 
 $('addHeadBtn').addEventListener('click',async()=>{
   const name=$('newHeadName').value.trim();if(!name){headStatus('Enter a new expense head.',true);return}
@@ -645,8 +673,8 @@ async function editAFVRecord(b){
  if(t==='grocery'){
   const gh=form.elements.category,gs=form.elements.subcategory,gss=form.elements.subsubcategory;
   const optN=(arr,value)=>'<option value="">None</option>'+arr.map(v=>'<option value="'+escapeHtml(v)+'" '+(v===value?'selected':'')+'>'+escapeHtml(v)+'</option>').join('');
-  const fillS=()=>{const h=groceryHeads.find(v=>v.name===gh.value);let arr=h?h.subheads.map(v=>v.name):[];if(gh.value===x.category&&x.subcategory&&arr.indexOf(x.subcategory)<0)arr=arr.concat([x.subcategory]);gs.innerHTML=optN(arr,gh.value===x.category?x.subcategory:'');fillSS()};
-  const fillSS=()=>{const h=groceryHeads.find(v=>v.name===gh.value),z=h&&h.subheads.find(v=>v.name===gs.value);let arr=z?z.subsubheads:[];if(gh.value===x.category&&gs.value===x.subcategory&&x.subsubcategory&&arr.indexOf(x.subsubcategory)<0)arr=arr.concat([x.subsubcategory]);gss.innerHTML=optN(arr,(gh.value===x.category&&gs.value===x.subcategory)?x.subsubcategory:'')};
+  const fillS=()=>{const h=groceryHeads.find(v=>v.name===gh.value);let arr=h?h.subheads.map(v=>v.name):[];if(gh.value===x.category&&x.subcategory&&arr.indexOf(x.subcategory)<0)arr=arr.concat([x.subcategory]);gs.innerHTML=optN(arr,gh.value===x.category?x.subcategory:'');if(gs.closest('label'))gs.closest('label').classList.toggle('afv-hide',!arr.length);fillSS()};
+  const fillSS=()=>{const h=groceryHeads.find(v=>v.name===gh.value),z=h&&h.subheads.find(v=>v.name===gs.value);let arr=z?z.subsubheads:[];if(gh.value===x.category&&gs.value===x.subcategory&&x.subsubcategory&&arr.indexOf(x.subsubcategory)<0)arr=arr.concat([x.subsubcategory]);gss.innerHTML=optN(arr,(gh.value===x.category&&gs.value===x.subcategory)?x.subsubcategory:'');if(gss.closest('label'))gss.closest('label').classList.toggle('afv-hide',!arr.length)};
   gh.addEventListener('change',fillS);gs.addEventListener('change',fillSS);fillS();
  }
  if(t==='other'){
@@ -850,7 +878,7 @@ function afvBuildDate(input){
  };
  const finishDate=()=>{panel.hidden=true;panel.removeAttribute('style');trigger.setAttribute('aria-expanded','false');sync()};
  const bindCalendarButtons=()=>{panel.querySelectorAll('[data-cal="prev"]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();view=new Date(view.getFullYear(),view.getMonth()-1,1);render()}));panel.querySelectorAll('[data-cal="next"]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();view=new Date(view.getFullYear(),view.getMonth()+1,1);render()}));panel.querySelectorAll('[data-cal="today"],[data-cal="clear"]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();input.value=b.dataset.cal==='today'?iso(new Date()):'';input.dispatchEvent(new Event('change',{bubbles:true}));finishDate()}));panel.querySelectorAll('[data-date]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();input.value=b.dataset.date;input.dispatchEvent(new Event('change',{bubbles:true}));finishDate()}))};
- const toggleDatePanel=()=>{const opening=panel.hidden;document.querySelectorAll('.afv-date-panel,.afv-control-menu').forEach(p=>{p.hidden=true;p.removeAttribute('style')});document.querySelectorAll('.afv-control-trigger').forEach(t=>t.setAttribute('aria-expanded','false'));if(!opening)return;const cur=/^\d{4}-\d{2}/.test(input.value)?new Date(Number(input.value.slice(0,4)),Number(input.value.slice(5,7))-1,1):new Date();view=new Date(cur.getFullYear(),cur.getMonth(),1);render();document.body.appendChild(panel);panel.hidden=false;const r=trigger.getBoundingClientRect(),mobile=window.matchMedia('(max-width: 600px)').matches;panel.style.setProperty('position','fixed','important');panel.style.setProperty('left',mobile?'12px':Math.max(12,Math.min(r.left,window.innerWidth-372))+'px','important');panel.style.setProperty('right',mobile?'12px':'auto','important');panel.style.setProperty('width',mobile?'auto':'360px','important');panel.style.setProperty('max-width','420px','important');panel.style.setProperty('top',Math.max(12,Math.min(r.bottom+8,window.innerHeight-390))+'px','important');panel.style.setProperty('bottom','auto','important');panel.style.setProperty('z-index','2147483647','important');panel.style.setProperty('max-height','calc(100dvh - 24px)','important');panel.style.setProperty('overflow-y','auto','important');trigger.setAttribute('aria-expanded','true')};let lastDatePointer=0;const handleDatePointer=e=>{e.preventDefault();e.stopPropagation();lastDatePointer=Date.now();toggleDatePanel()};if(window.PointerEvent){trigger.addEventListener('pointerdown',handleDatePointer,{passive:false});trigger.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(Date.now()-lastDatePointer>800)toggleDatePanel()})}else{trigger.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();toggleDatePanel()})}
+ const toggleDatePanel=()=>{const opening=panel.hidden;document.querySelectorAll('.afv-date-panel,.afv-control-menu').forEach(p=>{p.hidden=true;p.removeAttribute('style')});document.querySelectorAll('.afv-control-trigger').forEach(t=>t.setAttribute('aria-expanded','false'));if(!opening)return;const cur=/^\d{4}-\d{2}/.test(input.value)?new Date(Number(input.value.slice(0,4)),Number(input.value.slice(5,7))-1,1):new Date();view=new Date(cur.getFullYear(),cur.getMonth(),1);render();document.body.appendChild(panel);panel.hidden=false;const r=trigger.getBoundingClientRect(),mobile=window.matchMedia('(max-width: 600px)').matches;panel.style.setProperty('position','fixed','important');panel.style.setProperty('left',mobile?'12px':Math.max(12,Math.min(r.left,window.innerWidth-372))+'px','important');panel.style.setProperty('right',mobile?'12px':'auto','important');panel.style.setProperty('width',mobile?'auto':'360px','important');panel.style.setProperty('max-width','420px','important');panel.style.setProperty('top',Math.max(12,Math.min(r.bottom+8,window.innerHeight-390))+'px','important');panel.style.setProperty('bottom','auto','important');panel.style.setProperty('z-index','2147483647','important');panel.style.setProperty('max-height','calc(100dvh - 24px)','important');panel.style.setProperty('overflow-y','auto','important');trigger.setAttribute('aria-expanded','true')};trigger.style.touchAction='manipulation';trigger.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();toggleDatePanel()});
  input.classList.add('afv-native-control');input.dataset.afvControl='date';input.parentNode.insertBefore(wrap,input);wrap.append(trigger,panel,input);input.addEventListener('change',sync);sync();
 }
 function afvBuildMonth(input){
@@ -974,20 +1002,25 @@ function afvPaymentDefaults(){
 /* Category selectors for recurring obligations and advances (Head > Subhead > Sub-subhead, from Other → Manage expense heads) */
 let afvPayHeads=[];
 function afvOpt(list,placeholder){return '<option value="">'+placeholder+'</option>'+list.map(v=>'<option value="'+escapeHtml(v)+'">'+escapeHtml(v)+'</option>').join('')}
+function afvShowLevel(sel,show){const f=sel&&sel.closest('.form-field');if(f)f.classList.toggle('afv-hide',!show)}
 function afvFillCategorySelects(){
  [['recHead','recSub','recSubsub'],['advHead','advSub','advSubsub']].forEach(([h,s,ss])=>{
   const H=$(h),S=$(s),SS=$(ss);if(!H||!S||!SS)return;
-  if(!H.dataset.afvWired){
-   H.dataset.afvWired='1';
-   H.addEventListener('change',()=>{const x=afvPayHeads.find(v=>v.name===H.value);S.innerHTML=afvOpt((x?.subheads||[]).map(v=>v.name),'Choose subcategory');SS.innerHTML=afvOpt([], 'None');S.value='';});
-   S.addEventListener('change',()=>{const x=afvPayHeads.find(v=>v.name===H.value),y=(x?.subheads||[]).find(v=>v.name===S.value);const arr=y?.subsubheads||[];SS.innerHTML=arr.length?afvOpt(arr,'Choose sub-subcategory'):afvOpt([],'None');SS.value=''});
-  }
+  const fillSub=()=>{const x=afvPayHeads.find(v=>v.name===H.value),arr=(x?.subheads||[]).map(v=>v.name);S.innerHTML=arr.length?afvOpt(arr,'Choose subcategory'):afvOpt([],'');S.value='';afvShowLevel(S,arr.length>0);fillSubsub()};
+  const fillSubsub=()=>{const x=afvPayHeads.find(v=>v.name===H.value),y=(x?.subheads||[]).find(v=>v.name===S.value),arr=y?.subsubheads||[];SS.innerHTML=arr.length?afvOpt(arr,'Choose sub-subcategory'):afvOpt([],'');SS.value='';afvShowLevel(SS,arr.length>0);afvGuessPaysFor(H)};
+  if(!H.dataset.afvWired){H.dataset.afvWired='1';H.addEventListener('change',fillSub);S.addEventListener('change',fillSubsub);SS.addEventListener('change',()=>afvGuessPaysFor(H))}
   if(!H.options.length||H.dataset.filled!==String(afvPayHeads.length)+'|'+afvPayHeads.map(x=>x.name).join(',')){
    const keep=H.value;H.innerHTML=afvOpt(afvPayHeads.map(x=>x.name),afvPayHeads.length?'Choose main category':'Create categories in Other first');H.dataset.filled=String(afvPayHeads.length)+'|'+afvPayHeads.map(x=>x.name).join(',');
    if(keep&&afvPayHeads.some(x=>x.name===keep))H.value=keep;
-   if(!S.options.length)S.innerHTML=afvOpt([],'Choose main category first');if(!SS.options.length)SS.innerHTML=afvOpt([],'None');
+   if(H.value)fillSub();else{S.innerHTML=afvOpt([],'');SS.innerHTML=afvOpt([],'');afvShowLevel(S,false);afvShowLevel(SS,false)}
   }
  });
+}
+/* Salary-type categories are paid for the previous month (like milk): preselect that on the new-recurring form. */
+function afvGuessPaysFor(H){
+ if(!H||H.id!=='recHead')return;const sel=$('recPaysFor');if(!sel)return;
+ const txt=[$('recHead')?.value,$('recSub')?.value,$('recSubsub')?.value].join(' ');
+ const want=/salary/i.test(txt)?'PREVIOUS':'SAME';if(sel.value!==want){sel.value=want;sel.dispatchEvent(new Event('change',{bubbles:true}))}
 }
 async function loadRecurringTab(){
  afvPaymentDefaults();
@@ -1021,7 +1054,10 @@ async function loadPayments(){
   const nowD=new Date(),isRunning=(y>nowD.getFullYear())||(y===nowD.getFullYear()&&m>=nowD.getMonth()+1);
   $('pendingPaymentRows').innerHTML=list.length?list.map(x=>{
    const partial=Number(x.paidAmount)>0;
-   return '<tr><td>'+formatDate(x.date)+'</td><td>'+escapeHtml(x.type)+'</td><td>'+escapeHtml(x.description)+(partial?afvStatusChip(x.status):'')+(partial?'<span class="pay-split">Bill '+afvMoney(x.amount)+' · paid '+afvMoney(x.paidAmount)+'</span>'+afvPaidLines(x.payments):'')+'</td><td><strong>'+afvMoney(x.balance)+'</strong></td><td><button class="primary-btn mark-paid-btn" data-payment-id="'+escapeHtml(x.paymentId)+'">MARK AS PAID</button></td></tr>';
+   const rec=x.type==='RECURRING',quick=rec&&x.defaultMode&&!partial;
+   const act=(quick?'<button class="primary-btn mark-paid-btn" data-payment-id="'+escapeHtml(x.paymentId)+'" data-quick="1">MARK PAID · '+escapeHtml(x.defaultMode)+'</button><button class="mini-btn mark-paid-btn" data-payment-id="'+escapeHtml(x.paymentId)+'">PART / SPLIT</button>':'<button class="primary-btn mark-paid-btn" data-payment-id="'+escapeHtml(x.paymentId)+'">MARK AS PAID</button>')
+    +(rec?'<div class="due-tools"><button type="button" class="mini-btn" data-edit-due="'+escapeHtml(x.paymentId)+'">EDIT AMOUNT</button><button type="button" class="mini-btn danger" data-skip-due="'+escapeHtml(x.paymentId)+'">SKIP</button></div>':'');
+   return '<tr><td>'+formatDate(x.date)+'</td><td>'+escapeHtml(x.type)+'</td><td>'+escapeHtml(x.description)+(partial?afvStatusChip(x.status):'')+(partial?'<span class="pay-split">Bill '+afvMoney(x.amount)+' · paid '+afvMoney(x.paidAmount)+'</span>'+afvPaidLines(x.payments):'')+'</td><td><strong>'+afvMoney(x.balance)+'</strong></td><td class="pay-actions">'+act+'</td></tr>';
   }).join(''):'<tr><td colspan="5" class="empty">'+(isRunning&&!showAll?'Nothing outstanding yet — the milk bill for this month is created once the month ends.':'Nothing outstanding for this month.')+'</td></tr>';
   $('paidPaymentRows').innerHTML=(d.paid||[]).length?d.paid.map(x=>'<tr><td>'+formatDate(x.paidDate)+'</td><td>'+escapeHtml(x.type)+'</td><td>'+escapeHtml(x.description)+'<span class="pay-split">Bill '+afvMoney(x.billAmount)+' · balance after '+afvMoney(x.remaining)+'</span></td><td>'+afvModePill(x.mode)+'</td><td>'+afvMoney(x.amount)+'</td></tr>').join(''):'<tr><td colspan="5" class="empty">No payments made in this month.</td></tr>';
   loadPaymentReport();
@@ -1050,11 +1086,21 @@ function afvPaidLines(list){
  return '<span class="pay-hist">'+list.map(p=>escapeHtml(formatDate(p.date))+' · '+afvMoney(p.amount)+' · '+(p.mode?escapeHtml(p.mode):'no mode')).join('<br>')+'</span>';
 }
 
+/* Small reusable dialogs */
+function afvChoice(title,msg,opts){return new Promise(res=>{const w=document.createElement('div');w.className='afv-edit-overlay';
+ w.innerHTML='<div class="afv-edit-card afv-choice-card" role="dialog" aria-modal="true"><h2>'+escapeHtml(title)+'</h2><p class="afv-edit-note">'+escapeHtml(msg)+'</p><div class="afv-choice-actions">'+opts.map((o,i)=>'<button type="button" class="'+(o.cls||'outline-btn')+'" data-i="'+i+'">'+escapeHtml(o.label)+'</button>').join('')+'</div></div>';
+ document.body.appendChild(w);const done=v=>{w.remove();res(v)};
+ w.addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)return done(opts[Number(b.dataset.i)].value);if(e.target===w)done(null)})})}
+function afvAskAmount(title,note,current){return new Promise(res=>{const w=document.createElement('div');w.className='afv-edit-overlay';
+ w.innerHTML='<form class="afv-edit-card afv-choice-card" novalidate><h2>'+escapeHtml(title)+'</h2><p class="afv-edit-note">'+escapeHtml(note)+'</p><label class="afv-amount-label">AMOUNT (₹)<input type="number" min="0.01" step="0.01" inputmode="decimal" value="'+escapeHtml(String(current))+'"></label><p class="afv-edit-status" role="alert"></p><div class="afv-choice-actions"><button type="submit" class="primary-btn">SAVE</button><button type="button" class="afv-edit-cancel">CANCEL</button></div></form>';
+ document.body.appendChild(w);const f=w.querySelector('form'),inp=f.querySelector('input'),st=f.querySelector('.afv-edit-status');const done=v=>{w.remove();res(v)};
+ f.addEventListener('submit',e=>{e.preventDefault();const v=Number(inp.value);if(!(v>0)){st.textContent='Enter an amount above zero.';return}done(v)});
+ w.querySelector('.afv-edit-cancel').onclick=()=>done(null);w.addEventListener('click',e=>{if(e.target===w)done(null)});setTimeout(()=>{try{inp.focus();inp.select()}catch(_){}},60)})}
 /* Payment dialog — one or several payment lines (split payment). Each line: amount, optional mode (Cash / UPI), date. */
 function afvPayDialog(item){return new Promise(resolve=>{
  const old=document.getElementById('afvPayDialog');if(old)old.remove();
  const balance=Number(item.balance),today=localISO(),MAXROWS=6;
- let rows=[{amount:balance.toFixed(2),mode:'',date:today}];
+ let rows=[{amount:balance.toFixed(2),mode:item.defaultMode||'',date:today}];
  const wrap=document.createElement('div');wrap.className='afv-edit-overlay';wrap.id='afvPayDialog';
  const hist=(item.payments||[]);
  const prior=hist.length?'<details class="pay-prior"'+(hist.length<=3?' open':'')+'><summary>PAYMENT HISTORY ('+hist.length+')</summary>'+hist.map(p=>'<p><b>'+afvMoney(p.amount)+'</b> '+afvModePill(p.mode)+' '+escapeHtml(formatDate(p.date))+' · balance '+afvMoney(p.remaining)+'</p>').join('')+'</details>':'';
@@ -1117,7 +1163,7 @@ document.addEventListener('click',async e=>{
  const item=window.__afvPendingById[b.dataset.paymentId];if(!item)return;
  b.disabled=true;
  try{
-  const v=await afvPayDialog(item);if(!v){b.disabled=false;return}
+  const v=b.dataset.quick==='1'?{lines:[{amount:Number(item.balance).toFixed(2),mode:item.defaultMode||'',date:localISO()}]}:await afvPayDialog(item);if(!v){b.disabled=false;return}
   b.textContent='SAVING…';
   /* The same payment retried after a failed/timed-out attempt re-uses one request id, so the server can never record it twice. */
   const sig=item.paymentId+'|'+JSON.stringify(v.lines);let rq=window.__afvPayReq;
@@ -1126,6 +1172,15 @@ document.addEventListener('click',async e=>{
   window.__afvPayReq=null;
   showAFVToast(r.message||'Payment recorded.');await loadPayments();
  }catch(err){b.disabled=false;b.textContent='MARK AS PAID';showAFVToast(err.message,true)}
+});
+document.addEventListener('click',async e=>{
+ const ed=e.target.closest('[data-edit-due]'),sk=e.target.closest('[data-skip-due]');if(!ed&&!sk)return;
+ const id=(ed||sk).dataset.editDue||(ed||sk).dataset.skipDue,item=window.__afvPendingById[id];if(!item)return;
+ try{
+  if(ed){const v=await afvAskAmount('Edit this entry',item.description+' — this changes only this one month. To change every future month, use EDIT SETTINGS / CHANGE AMOUNT in Recurring.',item.amount);if(!v)return;const r=await api({action:'updateRecurringDue',paymentId:id,amount:String(v)});showAFVToast(r.message)}
+  else{const c=await afvChoice('Skip this entry?',item.description+' will be removed from pending and will not be generated again. The recurring item itself keeps running.',[{label:'SKIP ENTRY',value:'go',cls:'primary-btn'},{label:'CANCEL',value:null,cls:'afv-edit-cancel'}]);if(!c)return;const r=await api({action:'skipRecurringDue',paymentId:id});showAFVToast(r.message)}
+  await loadPayments();
+ }catch(x){showAFVToast(x.message,true)}
 });
 
 /* ---------- Payment-mode report + transaction ledger ---------- */
@@ -1164,8 +1219,21 @@ function afvReportHtml(d){
 }
 
 /* Recurring templates + salary advances */
+function afvModeLabel(m){return m==='CASH'?'Cash':m==='UPI'?'UPI':'Ask every time'}
 function renderPaymentTools(recurring,advances){
- $('recurringList').innerHTML=recurring.map(x=>'<div class="recurring-item"><div class="recurring-item-head"><span><strong>'+escapeHtml(x.name)+'</strong><small>'+afvMoney(x.amount)+' / month · due day '+Number(x.day)+' · from '+(x.startDate?formatDate(x.startDate):'—')+''+'</small></span><span><b>'+(x.active?'ACTIVE':'STOPPED')+'</b> <button type="button" class="mini-btn'+(x.active?' danger':'')+'" data-toggle-recurring="'+escapeHtml(x.id)+'">'+(x.active?'STOP':'RESUME')+'</button></span></div><form class="recurring-change-form" data-recurring-id="'+escapeHtml(x.id)+'"><label>NEW MONTHLY AMOUNT<input name="amount" type="number" min="0.01" step="0.01" required placeholder="₹"></label><label>EFFECTIVE FROM<input name="effectiveDate" type="date" required></label><button class="outline-btn" type="submit">CHANGE AMOUNT</button></form><details class="recurring-history"><summary>AMOUNT CHANGE HISTORY ('+(x.history||[]).length+')</summary>'+((x.history||[]).map(h=>'<p><b>'+afvMoney(h.amount)+'</b> from '+formatDate(h.effectiveDate)+'</p>').join('')||'<p>No changes recorded.</p>')+'</details></div>').join('')||'No recurring templates yet.';
+ $('recurringList').innerHTML=recurring.map(x=>{
+  const id=escapeHtml(x.id),opt=(v,l,cur)=>'<option value="'+v+'"'+(v===cur?' selected':'')+'>'+l+'</option>';
+  return '<div class="recurring-item'+(x.active?'':' is-stopped')+'">'
+   +'<div class="rec-top"><div class="rec-title"><strong>'+escapeHtml(x.name)+'</strong><small>'+afvMoney(x.amount)+' / month · due day '+Number(x.day)+' · from '+(x.startDate?formatDate(x.startDate):'—')+'</small><small>'+(x.paysFor==='PREVIOUS'?'Pays for the previous month':'Pays for the same month')+' · Payment: '+afvModeLabel(x.payMode)+'</small></div>'
+   +'<div class="rec-state"><b class="rec-badge '+(x.active?'on':'off')+'">'+(x.active?'ACTIVE':'STOPPED')+'</b><button type="button" class="mini-btn'+(x.active?' danger':'')+'" data-toggle-recurring="'+id+'" data-active="'+(x.active?'1':'0')+'" data-name="'+escapeHtml(x.name)+'">'+(x.active?'STOP':'RESUME')+'</button></div></div>'
+   +'<details class="rec-edit"><summary>EDIT SETTINGS / CHANGE AMOUNT</summary>'
+   +'<form class="recurring-settings-form rec-form" data-recurring-id="'+id+'"><label>DUE DAY<input name="day" type="number" min="1" max="31" value="'+Number(x.day)+'"></label>'
+   +'<label>PAYS FOR<select name="paysFor">'+opt('SAME','Same month',x.paysFor)+opt('PREVIOUS','Previous month (salary, like milk)',x.paysFor)+'</select></label>'
+   +'<label>PAYMENT MODE<select name="paymentMode">'+opt('','Ask every time',x.payMode)+opt('CASH','Cash',x.payMode)+opt('UPI','UPI',x.payMode)+'</select></label>'
+   +'<button class="outline-btn" type="submit">SAVE SETTINGS</button></form>'
+   +'<form class="recurring-change-form rec-form" data-recurring-id="'+id+'"><label>NEW MONTHLY AMOUNT<input name="amount" type="number" min="0.01" step="0.01" required placeholder="₹"></label><label>EFFECTIVE FROM<input name="effectiveDate" type="date" required></label><button class="outline-btn" type="submit">CHANGE AMOUNT</button></form></details>'
+   +'<details class="recurring-history"><summary>AMOUNT CHANGE HISTORY ('+(x.history||[]).length+')</summary>'+((x.history||[]).map(h=>'<p><b>'+afvMoney(h.amount)+'</b> from '+formatDate(h.effectiveDate)+'</p>').join('')||'<p>No changes recorded.</p>')+'</details></div>';
+ }).join('')||'No recurring templates yet.';
  $('advanceList').innerHTML=advances.map(x=>{
   const active=x.status==='ACTIVE',paidBack=Math.max(0,Number(x.amount)-Number(x.outstanding));
   return '<div class="advance-item"><div class="adv-head"><strong>'+escapeHtml(x.person)+'</strong><b>'+escapeHtml(x.status)+'</b></div><div class="adv-meta">Advance '+afvMoney(x.amount)+(x.date?' on '+formatDate(x.date):'')+' · recovered '+afvMoney(paidBack)+'<br><strong>Outstanding balance '+afvMoney(x.outstanding)+'</strong>'+(active?' · deducts '+afvMoney(x.monthlyDeduction)+' / month · next deduction '+escapeHtml(x.nextDeductionMonth||'—'):'')+'</div>'+(active?'<form class="recurring-change-form adv-deduction-form" data-advance-id="'+escapeHtml(x.id)+'"><label>MONTHLY DEDUCTION (₹)<input name="monthlyDeduction" type="number" min="0.01" step="0.01" required value="'+Number(x.monthlyDeduction).toFixed(2)+'"></label><span></span><button class="outline-btn" type="submit">UPDATE DEDUCTION</button></form>':'')+((x.log||[]).length?'<details class="recurring-history"><summary>DEDUCTIONS MADE ('+x.log.length+')</summary>'+x.log.map(l=>'<p><b>'+afvMoney(l.deducted)+'</b> in '+escapeHtml(l.month)+' · balance '+afvMoney(l.balance)+'</p>').join('')+'</details>':'')+'</div>';
@@ -1173,8 +1241,17 @@ function renderPaymentTools(recurring,advances){
 }
 async function refreshPaymentTools(){try{const [r,a]=await Promise.all([api({action:'listRecurring'}),api({action:'listAdvances'})]);renderPaymentTools(r.entries||[],a.entries||[])}catch(e){showAFVToast(e.message,true)}}
 $('recurringForm')?.addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f));try{const r=await api({action:'saveRecurring',...d});f.reset();afvResetSelects(f);window.__afvPayDefaultsSet=true;afvPaymentDefaults();showAFVToast(r.message||'Recurring obligation saved');await loadRecurringTab()}catch(x){showAFVToast(x.message,true)}});
-$('recurringList')?.addEventListener('submit',async e=>{const f=e.target.closest('.recurring-change-form[data-recurring-id]');if(!f)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));try{await api({action:'changeRecurringAmount',id:f.dataset.recurringId,...d});showAFVToast('New amount and effective date saved.');await loadRecurringTab()}catch(x){showAFVToast(x.message,true)}});
-$('recurringList')?.addEventListener('click',async e=>{const b=e.target.closest('[data-toggle-recurring]');if(!b)return;b.disabled=true;try{const r=await api({action:'toggleRecurring',id:b.dataset.toggleRecurring});showAFVToast(r.message);await loadRecurringTab()}catch(x){b.disabled=false;showAFVToast(x.message,true)}});
+$('recurringList')?.addEventListener('submit',async e=>{
+ const sf=e.target.closest('.recurring-settings-form[data-recurring-id]');
+ if(sf){e.preventDefault();const d=Object.fromEntries(new FormData(sf));try{await api({action:'updateRecurring',id:sf.dataset.recurringId,...d});showAFVToast('Recurring settings saved.');await loadRecurringTab();if(!$('paymentsPanel')?.hidden)loadPayments()}catch(x){showAFVToast(x.message,true)}return}
+ const f=e.target.closest('.recurring-change-form[data-recurring-id]');if(!f)return;e.preventDefault();const d=Object.fromEntries(new FormData(f));try{await api({action:'changeRecurringAmount',id:f.dataset.recurringId,...d});showAFVToast('New amount and effective date saved.');await loadRecurringTab()}catch(x){showAFVToast(x.message,true)}});
+$('recurringList')?.addEventListener('click',async e=>{const b=e.target.closest('[data-toggle-recurring]');if(!b)return;
+ let skip='0';
+ if(b.dataset.active==='1'){
+  const c=await afvChoice('Stop '+b.dataset.name+'?','Stopping prevents new monthly entries. You can also remove its unpaid pending entries (for example this month’s entry that was generated before you stopped it).',[{label:'STOP AND REMOVE UNPAID',value:'skip',cls:'primary-btn'},{label:'STOP ONLY',value:'stop'},{label:'CANCEL',value:null,cls:'afv-edit-cancel'}]);
+  if(!c)return;skip=c==='skip'?'1':'0';
+ }
+ b.disabled=true;try{const r=await api({action:'toggleRecurring',id:b.dataset.toggleRecurring,skipUnpaid:skip});showAFVToast(r.message);await loadRecurringTab()}catch(x){b.disabled=false;showAFVToast(x.message,true)}});
 $('advanceForm')?.addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f));try{const r=await api({action:'createAdvance',...d});f.reset();afvResetSelects(f);afvPaymentDefaults();showAFVToast(r.message||'Salary advance saved');await loadRecurringTab()}catch(x){showAFVToast(x.message,true)}});
 $('advanceList')?.addEventListener('submit',async e=>{const f=e.target.closest('.adv-deduction-form');if(!f)return;e.preventDefault();try{const r=await api({action:'updateAdvance',id:f.dataset.advanceId,monthlyDeduction:f.elements.monthlyDeduction.value});showAFVToast(r.message);await loadRecurringTab()}catch(x){showAFVToast(x.message,true)}});
 
@@ -1190,12 +1267,12 @@ function groceryIds(prefix){return prefix==='manual'?{h:'manualCategory',s:'manu
 function groceryFillSub(prefix,keepSub,keepSubsub){
  const id=groceryIds(prefix),H=$(id.h),S=$(id.s);if(!H||!S)return;
  const h=groceryHeads.find(x=>x.name===H.value),arr=h?h.subheads.map(x=>x.name):[];
- S.innerHTML=afvOptHtml(arr,keepSub||'','None');groceryFillSubsub(prefix,keepSubsub);
+ S.innerHTML=afvOptHtml(arr,keepSub||'','None');afvShowLevel(S,arr.length>0);groceryFillSubsub(prefix,keepSubsub);
 }
 function groceryFillSubsub(prefix,keep){
  const id=groceryIds(prefix),H=$(id.h),S=$(id.s),SS=$(id.ss);if(!H||!S||!SS)return;
  const h=groceryHeads.find(x=>x.name===H.value),sb=h&&h.subheads.find(x=>x.name===S.value),arr=sb?sb.subsubheads:[];
- SS.innerHTML=afvOptHtml(arr,keep||'','None');
+ SS.innerHTML=afvOptHtml(arr,keep||'','None');afvShowLevel(SS,arr.length>0);
 }
 function populateGrocerySelects(){
  ['expense','manual'].forEach(prefix=>{

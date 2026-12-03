@@ -1,3 +1,13 @@
+## v84_3_0 changes
+- Recurring: each recurring item is now a compact card with an EDIT drawer (due day, pays-for month, fixed payment mode, change amount).
+- Salary / "Previous month" recurring: November work is due and paid in December (labelled "November 2026"), same logic as milk. Salary categories default to this automatically; existing entries are relabelled on the next Payment Centre load.
+- Fixed payment mode per recurring item: MARK PAID · CASH/UPI records the full amount in one tap. PART / SPLIT still opens the dialog.
+- Pending recurring entries can be edited (EDIT AMOUNT) or removed (SKIP). Stopping a recurring item can also remove its unpaid entries.
+- Sub-head / sub-sub-head fields are hidden when the category has none (no more "None").
+- Mobile: the date picker opens only on a real tap, not while scrolling.
+- Voice: one generic entry for every expense. Say date + last-level category name + amount + cash/UPI/credit.
+- Apps Script: paste the new Code.gs and deploy a NEW VERSION of the web app. The AFV_RECURRING sheet gets two new columns (PAY MODE, PAYS FOR) automatically.
+
 # AKASH FINEX VOICE AI (AFV AI)
 
 **Tagline:** Speak Your Expenses. Let Intelligence Track Them.

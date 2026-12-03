@@ -1142,3 +1142,24 @@ td.empty>*{text-align:center}
 .empty .afv-loading-mark{display:inline-block;vertical-align:middle}
 .empty .text-btn,.empty .mini-btn,.empty button{margin-left:auto!important;margin-right:auto!important}
 .analytics-bars .empty,.afv-intel-box .empty,.afv-intel-panel .empty,.empty-state,.no-data,.analytics-empty{display:block;text-align:center!important;width:100%}
+
+
+/* v87 — recurring cards, pending actions, dynamic category levels */
+.afv-hide{display:none!important}
+.recurring-item{padding:14px 0;border-top:1px solid var(--line);display:grid;gap:10px}
+.rec-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.rec-title{display:grid;gap:3px;min-width:0}.rec-title strong{font-size:13px;line-height:1.3;word-break:break-word}.rec-title small{font-size:10px;color:var(--muted);line-height:1.4}
+.rec-state{display:grid;gap:6px;justify-items:end;flex:none}
+.rec-badge{font-size:9px;letter-spacing:.6px;padding:3px 8px;border-radius:999px;background:#e9f7c8;color:#4d6f0b}.rec-badge.off{background:#eee;color:#777}
+.recurring-item.is-stopped .rec-title strong{opacity:.65}
+.rec-edit>summary,.recurring-history>summary{cursor:pointer;font-size:10px;font-weight:850;letter-spacing:.5px;color:var(--muted);list-style:none;padding:6px 0}
+.rec-edit>summary::-webkit-details-marker{display:none}
+.rec-edit[open]>summary{color:#111713}
+.rec-form{display:grid;grid-template-columns:1fr;gap:10px;margin:8px 0 14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fafbf8}
+.rec-form label{display:grid;gap:5px;font-size:9px;font-weight:850;color:var(--muted);letter-spacing:.5px}
+.rec-form input,.rec-form select{width:100%;min-width:0;border:1px solid var(--line);border-radius:9px;padding:10px;font:inherit;font-size:13px;background:#fff}
+@media(min-width:651px){.rec-form{grid-template-columns:1fr 1fr 1fr auto;align-items:end}.recurring-change-form.rec-form{grid-template-columns:1fr 1fr auto}}
+.pay-actions{display:grid;gap:6px;min-width:130px}.pay-actions .primary-btn{padding:11px 12px;font-size:11px}
+.due-tools{display:flex;gap:6px}.due-tools .mini-btn{flex:1;font-size:9px;padding:7px 6px}
+.afv-choice-card{max-width:420px}.afv-choice-actions{display:grid;gap:8px;margin-top:14px}.afv-choice-actions button{width:100%;padding:13px;font-size:12px}
+.date-trigger,.afv-date-trigger{touch-action:manipulation}

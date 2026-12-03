@@ -1366,3 +1366,12 @@ async function runAnalyticsPdf(){
  afvPdfBusy=false;afvPdfLastEnd=Date.now();btns.forEach(b=>{b.disabled=false;b.removeAttribute('aria-busy')});
 }
 $('analyticsPdfBtn')?.addEventListener('click',runAnalyticsPdf);$('intelPdf')?.addEventListener('click',runAnalyticsPdf);
+
+/* v85b — a loading / empty row must span the full width of its table, whatever colspan it was written with. */
+(function(){
+ function fix(root){(root.querySelectorAll?root.querySelectorAll('td.empty[colspan]'):[]).forEach(td=>{
+  const t=td.closest('table');if(!t)return;const hr=t.tHead&&t.tHead.rows[0];if(!hr)return;
+  let n=0;[...hr.cells].forEach(c=>n+=c.colSpan||1);if(n&&Number(td.getAttribute('colspan'))!==n)td.setAttribute('colspan',n)})}
+ fix(document);
+ new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){if(n.nodeType!==1)continue;if(n.matches&&n.matches('td.empty[colspan]'))fix(n.closest('table')||document);else fix(n)}}).observe(document.body,{childList:true,subtree:true});
+})();

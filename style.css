@@ -1134,3 +1134,11 @@ html.afvd-open,html.afvd-open body{overflow:hidden}
 .split-note{margin:9px 0 0;font-size:11px;font-weight:700;color:#4b5a1f}
 .split-note.error{color:#a2352a}
 .afv-edit-grid small.wide{grid-column:1/-1;color:var(--muted);font-size:10px}
+
+/* ===== v85b: every loading / empty / error message is centred, in every table and list ===== */
+td.empty,th.empty,.empty{text-align:center!important;vertical-align:middle!important}
+td.empty{display:table-cell!important;width:auto!important;padding-left:14px!important;padding-right:14px!important}
+td.empty>*{text-align:center}
+.empty .afv-loading-mark{display:inline-block;vertical-align:middle}
+.empty .text-btn,.empty .mini-btn,.empty button{margin-left:auto!important;margin-right:auto!important}
+.analytics-bars .empty,.afv-intel-box .empty,.afv-intel-panel .empty,.empty-state,.no-data,.analytics-empty{display:block;text-align:center!important;width:100%}

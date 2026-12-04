@@ -1,3 +1,6 @@
+## v95 — Arrange button now refreshes the lists
+- After ARRANGE HEADS & SUB-HEADS is applied, the app now clears its saved copy of the head lists and entries, so the Grocery and Other dropdowns show the new structure straight away (before, the old cached lists kept showing).
+
 ## v94 — Old grocery sub-heads removed
 - ARRANGE HEADS & SUB-HEADS now also removes emptied old Grocery heads and sub-heads (Household › Rice Mil / Snacks, Vegetables, Fruits, Household, Other) from the Grocery dropdown. Anything still holding saved entries is kept. Paste the new Code.gs and deploy a NEW VERSION.
 

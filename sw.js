@@ -2,11 +2,11 @@
    Scope = the folder this file lives in (the FINEX project folder), never the whole github.io origin.
    Caches are namespaced "afv-finex-ai-shell-*" and every lookup is made inside FINEX's own cache only,
    so another app on the same origin (e.g. DriveLog) can never be served from — or have its cache touched by — FINEX. */
-const CACHE_NAME = 'afv-finex-ai-shell-v90';
+const CACHE_NAME = 'afv-finex-ai-shell-v95';
 const CACHE_PREFIX = 'afv-finex-ai-shell-';
 const LEGACY_PREFIX = 'afv-ai-shell-';            // FINEX's own earlier cache names (v82 and older)
 const SCOPE_PATH = new URL('./', self.location).pathname;
-const CORE = ['./', './index.html', './style.css?v=90', './script.js?v=90', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', './icon-32.png', './favicon.ico'];
+const CORE = ['./', './index.html', './style.css?v=95', './script.js?v=95', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', './icon-32.png', './favicon.ico'];
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE_NAME).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))));

@@ -42,6 +42,7 @@ function afvInvalidations(action){
  if(['addGroceryHead','addGrocerySubhead','addGrocerySubsubhead'].includes(action))return ['grocerySetup'];
  if(['renameGroceryCategory','deleteGroceryCategory'].includes(action))return ['grocerySetup','expenses','paymentData'];
  if(['renameOtherCategory','deleteOtherCategory'].includes(action))return ['otherSetup','otherExpenses','paymentData'];
+ if(action==='applyCleanStructure')return ['otherSetup','grocerySetup','expenses','otherExpenses','paymentData'];
  return [];
 }
 function afvSetSyncStatus(label,state=''){

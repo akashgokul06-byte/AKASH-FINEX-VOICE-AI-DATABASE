@@ -1,3 +1,8 @@
+## v91 — Clean head structure in Analytics
+- Analytics rolls entries up to one clean head: Groceries, Household, Milk, Personal Care, Medical, Insurance, Vehicle, Bills & Recharges, Education, Travel, Pooja, Salary / Staff Pay. Snacks, Rice Mill, Fruits, Vegetables and Provisions all count under Groceries. Milk stays separate.
+- New BREAKDOWN filter: off (one line per head), by sub-head, or by shop (Balaji, Raja Mama, Satish, Venkatesan, Market).
+- Old entries are grouped by name matching at read time; nothing in Google Sheets is changed, so no Code.gs update is needed. CSV export adds Shop, For whom and Original category columns.
+
 ## v90 — Milk in analytics is monthly
 - Milk day-by-day rows now appear only in the Milk tab. Advanced Analytics, its CSV export, the Intelligence panel and analytics/filtered PDFs show ONE milk row per month (litres and cost for the selected period, up to today for the current month).
 - Daily-peak charts and "largest day" figures no longer include milk; milk is counted in monthly totals.

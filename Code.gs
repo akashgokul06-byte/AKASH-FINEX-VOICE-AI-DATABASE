@@ -1576,7 +1576,7 @@ function cleanOrderSort_(heads,order){ // clean heads first in the order of the 
 function applyCleanStructure_(p){
   const migrate=String(p.migrate||'')==='1',dry=String(p.dry||'1')!=='0';
   return withLock_(60000,()=>{
-    const report={ok:true,dry:dry&&migrate,added:0,moved:0,left:0,skipped:{},moves:{}};
+    const report={ok:true,dry:dry&&migrate,added:0,moved:0,removed:0,left:0,skipped:{},moves:{}};
     const addTree=(sh,getter,tree)=>{Object.keys(tree).forEach(h=>{let cur=getter().heads.find(x=>nameKey_(x.name)===nameKey_(h));
       if(!cur){if(!(migrate&&dry))sh.appendRow([h,'','',new Date()]);report.added++;cur={name:h,subheads:[]};}
       tree[h].forEach(s=>{if(!cur.subheads.some(x=>nameKey_(x.name)===nameKey_(s))){if(!(migrate&&dry))sh.appendRow([cur.name,s,'',new Date()]);report.added++;}});});};
@@ -1599,6 +1599,15 @@ function applyCleanStructure_(p){
         if(nameKey_(r[1])===nameKey_(t[0])&&nameKey_(r[2])===nameKey_(t[1])&&!r[7])return;
         note([r[1],r[2]].filter(Boolean).join(' › '),t[0]+(t[1]?' › '+t[1]:''));r[1]=t[0];r[2]=t[1];r[7]='';ch=true;report.moved++;});
       if(!dry&&ch)rng.setValues(vals);});
+    // Tidy the Grocery dropdown: remove OLD sub-heads/heads (e.g. Household › Rice Mil, Household › Snacks, Vegetables, Fruits) once nothing uses them.
+    if(!dry){
+      const gs=grocerySetupSheet_(),last=gs.getLastRow(),legacy=['vegetables','fruits','household','other'],del=[];
+      if(last>1)gs.getRange(2,1,last-1,3).getValues().forEach((r,i)=>{
+        const h=String(r[0]||'').trim(),s=String(r[1]||'').trim(),ss=String(r[2]||'').trim();if(!h||nameKey_(h)==='groceries')return;
+        const t=cleanTarget_(h,s,ss,''),isOld=legacy.indexOf(nameKey_(h))>=0||(t&&t[0]==='Groceries');if(!isOld)return;
+        if(groceryUseCount_(h,s,ss)===0)del.push(i+2);});
+      del.sort((a,b)=>b-a).forEach(r=>gs.deleteRow(r));report.removed=del.length;
+    }
     SpreadsheetApp.flush();return report;
   });
 }

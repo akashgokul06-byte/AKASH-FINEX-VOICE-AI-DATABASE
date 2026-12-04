@@ -1,3 +1,6 @@
+## v94 — Old grocery sub-heads removed
+- ARRANGE HEADS & SUB-HEADS now also removes emptied old Grocery heads and sub-heads (Household › Rice Mil / Snacks, Vegetables, Fruits, Household, Other) from the Grocery dropdown. Anything still holding saved entries is kept. Paste the new Code.gs and deploy a NEW VERSION.
+
 ## v93 — Movie ticket, ordered lists, Groceries detail switch
 - New head Entertainment › Movie ticket (applied by ARRANGE HEADS & SUB-HEADS; paste the new Code.gs and deploy a NEW VERSION).
 - Analytics category filters follow the clean order.

@@ -1484,12 +1484,12 @@ $('applyCleanStructureBtn')?.addEventListener('click',async()=>{
  try{
   const pv=await api({action:'applyCleanStructure',migrate:'1',dry:'1'});
   const lines=Object.entries(pv.moves||{}).sort((a,c)=>c[1]-a[1]).map(([k,v])=>v+' × '+k),sk=Object.entries(pv.skipped||{}).map(([k,v])=>v+' '+k+' entries');
-  const msg='Adds the missing heads and sub-heads (Groceries, Household, Personal Care, Medical, Insurance, Vehicle, Bills & Recharges, Education, Travel, Entertainment, Pooja, Salary / Staff Pay) in that order. Nothing is deleted.\n\n'+(pv.moved?'Saved entries to re-file ('+pv.moved+'):\n'+lines.join('\n'):'No saved entries need re-filing.')+(sk.length?' Left as they are (use EDIT / RENAME so recurring items follow): '+sk.join(', '):'');
+  const msg='Adds the missing heads and sub-heads (Groceries, Household, Personal Care, Medical, Insurance, Vehicle, Bills & Recharges, Education, Travel, Entertainment, Pooja, Salary / Staff Pay) in that order. No entry is deleted. Old Grocery sub-heads such as Household › Rice Mil and Snacks are removed from the dropdown once they are empty.\n\n'+(pv.moved?'Saved entries to re-file ('+pv.moved+'):\n'+lines.join('\n'):'No saved entries need re-filing.')+(sk.length?' Left as they are (use EDIT / RENAME so recurring items follow): '+sk.join(', '):'');
   const go=await afvConfirm('Arrange heads & sub-heads?',msg,'APPLY');
   if(!go)return;
   const r=await api({action:'applyCleanStructure',migrate:'1',dry:'0'});
   await Promise.all([loadOtherHeads(),loadGroceryHeads()]);if(typeof loadOtherExpenses==='function')loadOtherExpenses();if(typeof loadGrocery==='function')loadGrocery();afvAnalyticsLoaded=false;
-  showAFVToast('Done. '+r.added+' heads/sub-heads added, '+r.moved+' entries re-filed.');
+  showAFVToast('Done. '+r.added+' added, '+r.moved+' entries re-filed, '+(r.removed||0)+' old grocery heads/sub-heads removed.');
  }catch(e){showAFVToast(e.message,true)}finally{b.disabled=false}
 });
 $('openCatEditor')?.addEventListener('click',()=>afvOpenCatEditor('other'));

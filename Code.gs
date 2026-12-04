@@ -70,7 +70,8 @@ function doGet(e) {
       case 'addGroceryHead': result = addGroceryNode_(p,'head'); break;
       case 'addGrocerySubhead': result = addGroceryNode_(p,'sub'); break;
       case 'addGrocerySubsubhead': result = addGroceryNode_(p,'subsub'); break;
-      case 'addGrocerySubsubsubhead': result = addGroceryNode_(p,'subsubsub'); break;
+      case 'addGroceryDeep': result = addDeepNode_('grocery',p); break;
+      case 'addOtherDeep': result = addDeepNode_('other',p); break;
       case 'renameGroceryCategory': result = renameGroceryCategory_(p); break;
       case 'deleteGroceryCategory': result = deleteGroceryCategory_(p); break;
       case 'renameOtherCategory': result = renameOtherCategory_(p); break;
@@ -272,9 +273,9 @@ function collectRows_(years,months,want){
     if(want.other){
       const sh=ss.getSheetByName('OTHER_EXPENSES_'+y);
       if(sh&&sh.getLastRow()>1){prepareExpenseSheet_(sh,'other');
-        sh.getRange(2,1,sh.getLastRow()-1,10).getValues().forEach(r=>{
+        sh.getRange(2,1,sh.getLastRow()-1,12).getValues().forEach(r=>{
           if(!(r[0] instanceof Date)||r[0].getFullYear()!==y||!mset[r[0].getMonth()+1])return;
-          out.push({date:iso_(r[0]),type:'other',category:String(r[1]||'OTHER'),subcategory:String(r[2]||''),subsubcategory:String(r[7]||''),details:String(r[3]||''),item:'',notes:'',quantity:0,amount:Number(r[4])||0});
+          out.push({date:iso_(r[0]),type:'other',category:String(r[1]||'OTHER'),subcategory:String(r[2]||''),subsubcategory:String(r[7]||''),subsubsubcategory:String(r[11]||''),details:String(r[3]||''),item:'',notes:'',quantity:0,amount:Number(r[4])||0});
         });}
     }
   });
@@ -600,7 +601,7 @@ function saveExpense_(p) {
   const date=dateFromISO_(p.date), category=String(p.category||'').trim(), sub=String(p.subcategory||'').trim(), subsub=String(p.subsubcategory||'').trim(), sss=String(p.subsubsubcategory||'').trim(), item=String(p.item||'').trim();
   const amount=Number(p.amount), notes=String(p.notes||'').trim();
   if(!category||category.length>50) throw new Error('Choose a grocery head (maximum 50 characters).');
-  if(sub.length>60||subsub.length>60||sss.length>60) throw new Error('Sub-head names can be at most 60 characters.');
+  if(sub.length>60||subsub.length>60||sss.length>400) throw new Error('Sub-head names can be at most 60 characters.');
   if(subsub&&!sub) throw new Error('Choose a sub-head before a sub-sub-head.');
   if(sss&&!subsub) throw new Error('Choose a sub-sub-head before a sub-sub-sub-head.');
   if(item.length>100) throw new Error('The item / description can be at most 100 characters.');
@@ -637,13 +638,12 @@ function otherSetupSheet_() {
   // Upgrade legacy 3-column setup in place by inserting a new column before Created At.
   const headers=sh.getRange(1,1,1,Math.max(3,sh.getLastColumn())).getDisplayValues()[0];
   if(headers[2] !== 'Sub-subhead') { sh.insertColumnBefore(3); sh.getRange(1,3).setValue('Sub-subhead'); }
+  ensureDeepSetupCol_(sh);
   return sh;
 }
 function getOtherSetup_() {
-  const sh=otherSetupSheet_(),last=sh.getLastRow(),rows=last>1?sh.getRange(2,1,last-1,3).getDisplayValues():[],map={};
-  rows.forEach(r=>{const h=String(r[0]||'').trim(),s=String(r[1]||'').trim(),ss=String(r[2]||'').trim();if(!h)return;
-    if(!map[h])map[h]={};if(s&&!map[h][s])map[h][s]=[];if(s&&ss&&!map[h][s].includes(ss))map[h][s].push(ss);});
-  return {ok:true,heads:cleanOrderSort_(Object.keys(map).map(name=>({name:name,subheads:Object.keys(map[name]).map(sub=>({name:sub,subsubheads:map[name][sub].sort()}))})),CLEAN_OTHER_)};
+  const sh=otherSetupSheet_(),last=sh.getLastRow(),rows=last>1?sh.getRange(2,1,last-1,5).getDisplayValues():[];
+  return treeFromRows_(rows,CLEAN_OTHER_);
 }
 function addOtherHead_(p) {
   const name=String(p.name||'').trim();if(!name||name.length>50)throw new Error('Enter a head name up to 50 characters.');
@@ -674,28 +674,31 @@ function otherExpenseSheet_(year) {
   return sh;
 }
 function saveOtherExpense_(p) {
-  const date=dateFromISO_(p.date),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim();
+  const date=dateFromISO_(p.date),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim(),deepIn=String(p.subsubsubhead||'').trim();
   const caption=String(p.description||p.caption||'').trim(),amount=Number(p.amount);
   if(!head)throw new Error('Choose a main category.');if(!(amount>0)||amount>100000000)throw new Error('Enter a valid amount.');
   const setup=getOtherSetup_(),h=setup.heads.find(x=>x.name.toLowerCase()===head.toLowerCase());if(!h)throw new Error('Main category not found.');
   if(sub&&!h.subheads.some(x=>x.name.toLowerCase()===sub.toLowerCase()))throw new Error('Subcategory does not belong to this main category.');
   if(subsub){const s=h.subheads.find(x=>x.name.toLowerCase()===sub.toLowerCase());if(!s||!s.subsubheads.some(x=>x.toLowerCase()===subsub.toLowerCase()))throw new Error('Sub-subcategory does not belong to this subcategory.');}
+  if(deepIn&&!subsub)throw new Error('Choose a sub-subcategory before the deeper levels.');
+  if(deepIn.length>400)throw new Error('The deeper levels are too long.');
   const mode0=modeOf_(p.paymentMode,PAY_MODES_),rm=resolveMode_(mode0,splitOf_(p,r2_(amount)),r2_(amount)),mode=rm.mode;
   return withLock_(25000,()=>{
     const sh=otherExpenseSheet_(date.getFullYear()),value=r2_(amount),created=new Date(),id='OTHER-'+Utilities.getUuid();
-    sh.appendRow([date,h.name,sub,caption,value,created,Utilities.formatDate(date,Session.getScriptTimeZone(),'yyyy-MM'),subsub,id,mode,rm.cell]);
-    if(mode==='CREDIT')createDue_('OTHER',date,[h.name,sub,subsub,caption].filter(Boolean).join(' · '),value,id,h.name,[sub,subsub].filter(Boolean).join(' / '));
-    return {ok:true,message:mode==='CREDIT'?'Other expense saved as credit — pending due created.':'Other expense saved.',date:iso_(date),head:h.name,subhead:sub,subsubhead:subsub,description:caption,amount:value,paymentMode:mode,paymentSplit:rm.cell?parseSplit_(rm.cell):null,expenseId:id};
+    let deep='';if(deepIn){const sbN=h.subheads.find(x=>x.name.toLowerCase()===sub.toLowerCase()),ssN=sbN.subsubheads.find(x=>x.toLowerCase()===subsub.toLowerCase());deep=ensureDeepPath_(otherSetupSheet_(),h.name,sbN.name,ssN,(sbN.deep||{})[ssN]||[],deepIn);}
+    sh.appendRow([date,h.name,sub,caption,value,created,Utilities.formatDate(date,Session.getScriptTimeZone(),'yyyy-MM'),subsub,id,mode,rm.cell,deep]);
+    if(mode==='CREDIT')createDue_('OTHER',date,[h.name,sub,subsub,deep,caption].filter(Boolean).join(' · '),value,id,h.name,[sub,subsub,deep].filter(Boolean).join(' / '));
+    return {ok:true,message:mode==='CREDIT'?'Other expense saved as credit — pending due created.':'Other expense saved.',date:iso_(date),head:h.name,subhead:sub,subsubhead:subsub,subsubsubhead:deep,description:caption,amount:value,paymentMode:mode,paymentSplit:rm.cell?parseSplit_(rm.cell):null,expenseId:id};
   });
 }
 function getOtherExpenses_(year,month) {
   validatePeriod_(year,month);const sh=ss_().getSheetByName('OTHER_EXPENSES_'+year);
   if(!sh||sh.getLastRow()<2)return {ok:true,year:year,month:month,entries:[],totalExpense:0,entryCount:0};
   prepareExpenseSheet_(sh,'other');
-  const rows=sh.getRange(2,1,sh.getLastRow()-1,11).getValues(),dues=dueMap_();
+  const rows=sh.getRange(2,1,sh.getLastRow()-1,12).getValues(),dues=dueMap_();
   const entries=rows.map((r,i)=>({r:r,rowIndex:i+2})).filter(x=>x.r[0] instanceof Date&&x.r[0].getFullYear()===year&&x.r[0].getMonth()+1===month)
     .map(x=>{const mode=String(x.r[9]||'').toUpperCase(),d=mode==='CREDIT'?dues[String(x.r[8])]:null;
-      return {date:iso_(x.r[0]),head:String(x.r[1]),subhead:String(x.r[2]||''),description:String(x.r[3]||''),amount:Number(x.r[4])||0,rowIndex:x.rowIndex,subsubhead:String(x.r[7]||''),
+      return {date:iso_(x.r[0]),head:String(x.r[1]),subhead:String(x.r[2]||''),description:String(x.r[3]||''),amount:Number(x.r[4])||0,rowIndex:x.rowIndex,subsubhead:String(x.r[7]||''),subsubsubhead:String(x.r[11]||''),
         expenseId:String(x.r[8]||''),paymentMode:mode,paymentSplit:mode==='SPLIT'?parseSplit_(x.r[10]):null,dueStatus:d?d.status:'',dueBalance:d?d.balance:0,duePaid:d?d.paid:0};})
     .sort((a,b)=>b.date.localeCompare(a.date));
   return {ok:true,year:year,month:month,entries:entries,totalExpense:entries.reduce((s,x)=>s+x.amount,0),entryCount:entries.length};
@@ -832,10 +835,9 @@ function prepareExpenseSheet_(sh,type){
   }
   if(sh.getMaxColumns()<11)sh.insertColumnsAfter(sh.getMaxColumns(),11-sh.getMaxColumns());
   if(String(sh.getRange(1,11).getDisplayValue()||'')!=='Payment Split')ensureHeaders_(sh,11,['Payment Split']);
-  if(type==='grocery'){ // v97: Sub-sub-sub-category (4th level, e.g. Groceries › Provisions › Shop name › Balaji Anna Shop) lives in column L
-    if(sh.getMaxColumns()<12)sh.insertColumnsAfter(sh.getMaxColumns(),12-sh.getMaxColumns());
-    if(String(sh.getRange(1,12).getDisplayValue()||'')!=='Sub-sub-sub-category')ensureHeaders_(sh,12,['Sub-sub-sub-category']);
-  }
+  // v98: levels 4+ (e.g. Groceries › Provisions › Shop name › Balaji Anna Shop › Counter 2) live as one path in column L of both ledgers
+  if(sh.getMaxColumns()<12)sh.insertColumnsAfter(sh.getMaxColumns(),12-sh.getMaxColumns());
+  if(String(sh.getRange(1,12).getDisplayValue()||'')!==DEEP_HDR_)ensureHeaders_(sh,12,[DEEP_HDR_]);
   const c=exCols_(type),n=sh.getLastRow();
   const h=sh.getRange(1,c.id,1,2).getDisplayValues()[0],needHdr=h[0]!=='Expense ID'||h[1]!=='Payment Mode';
   if(type==='other'&&String(sh.getRange(1,8).getValue()||'')==='')ensureHeaders_(sh,8,['Sub-subcategory']);
@@ -1525,7 +1527,12 @@ function updateLedgerRow_(type,p){
       desc=groceryDesc_(gp.head,gp.sub,gp.subsub,p.item,gp.subsubsub);head=gp.head;sub=grocerySubLabel_(gp.sub,gp.subsub,gp.subsubsub);
     }else{
       s.getRange(row,1,1,8).setValues([[date,p.head,p.subhead,p.description,value,s.getRange(row,6).getValue(),Utilities.formatDate(date,Session.getScriptTimeZone(),'yyyy-MM'),p.subsubhead||'']]);
-      desc=[p.head,p.subhead,p.subsubhead,p.description].filter(Boolean).join(' · ');head=String(p.head||'');sub=[p.subhead,p.subsubhead].filter(Boolean).join(' / ');
+      let od=String(p.subsubsubhead||'').trim();
+      if(od){if(!String(p.subsubhead||'').trim())throw new Error('Choose a sub-subcategory before the deeper levels.');
+        const tr=getOtherSetup_(),hh=tr.heads.find(x=>nameKey_(x.name)===nameKey_(p.head)),sbN=hh&&hh.subheads.find(x=>nameKey_(x.name)===nameKey_(p.subhead)),ssN=sbN&&sbN.subsubheads.find(x=>nameKey_(x)===nameKey_(p.subsubhead));
+        if(!ssN)throw new Error('Unknown category. Refresh and try again.');od=ensureDeepPath_(otherSetupSheet_(),hh.name,sbN.name,ssN,(sbN.deep||{})[ssN]||[],od);}
+      s.getRange(row,12).setValue(od);
+      desc=[p.head,p.subhead,p.subsubhead,od,p.description].filter(Boolean).join(' · ');head=String(p.head||'');sub=[p.subhead,p.subsubhead,od].filter(Boolean).join(' / ');
     }
     s.getRange(row,c.mode).setValue(mode);s.getRange(row,c.split).setValue(splitCell||'');
     if(mode==='CREDIT'){
@@ -1544,6 +1551,120 @@ function updateLedgerRow_(type,p){
  * their categories are seeded as heads the first time the setup sheet is created.
  * ===================================================================== */
 const GROCERY_SEED_=['Vegetables','Fruits','Groceries','Household','Other'];
+
+
+/* =====================================================================
+ * v98 — DYNAMIC LEVELS (Grocery and Other)
+ * Levels 1-3 (Head / Sub-head / Sub-sub-head) keep their own columns. Level 4, 5, 6 … are stored as ONE text path "A › B › C":
+ *   setup sheets  column E : a row defines Head + Sub + Sub-sub + that deeper path (its ancestors are implied)
+ *   ledger sheets column L : the deeper path of the entry (v97 stored just the level-4 name here — the same thing)
+ * ===================================================================== */
+const DEEP_SEP_=' › ',DEEP_MAX_SEGS_=5,DEEP_HDR_='Levels 4+ (path)';
+function deepSplit_(s){return String(s||'').split('›').map(x=>x.trim()).filter(Boolean);}
+function deepJoin_(a){return (a||[]).map(x=>String(x||'').trim()).filter(Boolean).join(DEEP_SEP_);}
+function deepStarts_(path,prefix){const a=deepSplit_(path).map(nameKey_),b=(Array.isArray(prefix)?prefix:deepSplit_(prefix)).map(nameKey_);return b.length>0&&a.length>=b.length&&b.every((x,i)=>a[i]===x);}
+function deepReplaceSeg_(path,idx,name){const a=deepSplit_(path);a[idx]=name;return deepJoin_(a);}
+function deepCheckName_(n){n=String(n||'').trim();if(!n||n.length>60)throw new Error('Enter a name up to 60 characters.');if(n.indexOf('›')>=0)throw new Error('The character › cannot be used in a name.');return n;}
+function deepBuild_(paths){
+  const root=[];
+  paths.forEach(pt=>{let level=root;deepSplit_(pt).forEach(n=>{let f=level.find(x=>nameKey_(x.name)===nameKey_(n));if(!f){f={name:n,children:[]};level.push(f);}level=f.children;});});
+  const sortAll=a=>{a.sort((x,y)=>x.name.localeCompare(y.name));a.forEach(x=>sortAll(x.children));};sortAll(root);return root;
+}
+function deepFind_(nodes,segs){let level=nodes||[],node=null;for(let i=0;i<segs.length;i++){node=level.find(x=>nameKey_(x.name)===nameKey_(segs[i]));if(!node)return null;level=node.children;}return node;}
+function deepCanon_(nodes,segs){let level=nodes||[];const out=[];for(let i=0;i<segs.length;i++){const f=level.find(x=>nameKey_(x.name)===nameKey_(segs[i]));if(!f)return null;out.push(f.name);level=f.children;}return out;}
+/** rows are [head, sub, sub-sub, createdAt, deeperPath] → {ok, heads:[{name, subheads:[{name, subsubheads:[...], deep:{<sub-sub>:[{name,children}]}}]}]} */
+function treeFromRows_(rows,order){
+  const map={},dp={};
+  rows.forEach(r=>{const h=String(r[0]||'').trim(),s1=String(r[1]||'').trim(),s2=String(r[2]||'').trim(),d=deepJoin_(deepSplit_(r[4]));if(!h)return;
+    if(!map[h]){map[h]={};dp[h]={};}
+    if(s1&&!map[h][s1]){map[h][s1]=[];dp[h][s1]={};}
+    if(s1&&s2&&!map[h][s1].includes(s2))map[h][s1].push(s2);
+    if(s1&&s2&&d){(dp[h][s1][s2]||(dp[h][s1][s2]=[])).push(d);}});
+  return {ok:true,heads:cleanOrderSort_(Object.keys(map).map(name=>({name:name,subheads:Object.keys(map[name]).map(sub=>{const ss=map[name][sub].sort(),o={};ss.forEach(z=>{if(dp[name][sub][z])o[z]=deepBuild_(dp[name][sub][z]);});return {name:sub,subsubheads:ss,deep:o};})})),order)};
+}
+function ensureDeepSetupCol_(sh){
+  if(sh.getMaxColumns()<5)sh.insertColumnsAfter(sh.getMaxColumns(),5-sh.getMaxColumns());
+  if(String(sh.getRange(1,5).getDisplayValue()||'')!==DEEP_HDR_)ensureHeaders_(sh,5,[DEEP_HDR_]);
+}
+/** Returns the canonical deeper path for an entry, creating any missing level in the setup sheet. */
+function ensureDeepPath_(sh,h,sb,ss,nodes,pathStr){
+  const segs=deepSplit_(pathStr);if(!segs.length)return '';
+  if(segs.length>DEEP_MAX_SEGS_)throw new Error('You can go at most '+(DEEP_MAX_SEGS_+3)+' levels deep.');
+  let level=nodes||[],created=false;const canon=[];
+  segs.forEach(seg=>{deepCheckName_(seg);const f=created?null:level.find(x=>nameKey_(x.name)===nameKey_(seg));
+    if(f){canon.push(f.name);level=f.children;}else{canon.push(seg);created=true;level=[];}});
+  const full=deepJoin_(canon);if(created)sh.appendRow([h,sb,ss,new Date(),full]);return full;
+}
+const DEEP_SCOPES_={
+  grocery:{type:'grocery',sheet:()=>grocerySetupSheet_(),tree:()=>getGrocerySetup_(),ledgers:()=>groceryLedgerSheets_(),prep:sh=>prepareExpenseSheet_(sh,'grocery'),subIdx:8,subsubIdx:9,amtIdx:3,modeIdx:7,
+    desc:(r,d)=>groceryDesc_(r[1],r[8],r[9],r[2],d),label:(r,d)=>grocerySubLabel_(r[8],r[9],d)},
+  other:{type:'other',sheet:()=>otherSetupSheet_(),tree:()=>getOtherSetup_(),ledgers:()=>otherLedgerSheets_(),prep:sh=>prepareExpenseSheet_(sh,'other'),subIdx:2,subsubIdx:7,amtIdx:4,modeIdx:9,
+    desc:(r,d)=>[r[1],r[2],r[7],d,r[3]].map(x=>String(x||'').trim()).filter(Boolean).join(' · '),label:(r,d)=>[r[2],r[7],d].map(x=>String(x||'').trim()).filter(Boolean).join(' / ')}
+};
+function deepNodeCtx_(sc,p){
+  const head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim();
+  const h=sc.tree().heads.find(x=>nameKey_(x.name)===nameKey_(head));if(!h)throw new Error('Main category not found. Refresh and try again.');
+  const sb=h.subheads.find(x=>nameKey_(x.name)===nameKey_(sub));if(!sb)throw new Error('Subcategory not found. Refresh and try again.');
+  const ss=sb.subsubheads.find(x=>nameKey_(x)===nameKey_(subsub));if(!ss)throw new Error('Choose the sub-sub level first.');
+  return {h:h.name,s:sb.name,ss:ss,nodes:(sb.deep&&sb.deep[ss])||[]};
+}
+function deepLedgerMatch_(sc,r,c,segs){return nameKey_(r[1])===nameKey_(c.h)&&nameKey_(r[sc.subIdx])===nameKey_(c.s)&&nameKey_(r[sc.subsubIdx])===nameKey_(c.ss)&&deepStarts_(r[11],segs);}
+function deepUseCount_(sc,c,segs){
+  let n=0;sc.ledgers().forEach(sh=>{sc.prep(sh);sh.getRange(2,1,sh.getLastRow()-1,12).getValues().forEach(r=>{if(deepLedgerMatch_(sc,r,c,segs))n++;});});return n;
+}
+function addDeepNode_(scopeKey,p){
+  const sc=DEEP_SCOPES_[scopeKey],name=deepCheckName_(p.name),parent=deepSplit_(p.path);
+  if(parent.length+1>DEEP_MAX_SEGS_)throw new Error('You can go at most '+(DEEP_MAX_SEGS_+3)+' levels deep.');
+  return withLock_(20000,()=>{
+    const c=deepNodeCtx_(sc,p);let level=c.nodes,canon=[];
+    if(parent.length){canon=deepCanon_(c.nodes,parent);if(!canon)throw new Error('The parent level was not found. Refresh and try again.');level=deepFind_(c.nodes,canon).children;}
+    if(level.some(x=>nameKey_(x.name)===nameKey_(name)))throw new Error('“'+name+'” already exists here.');
+    sc.sheet().appendRow([c.h,c.s,c.ss,new Date(),deepJoin_(canon.concat([name]))]);
+    return {ok:true,message:'Level added.',name:name,path:deepJoin_(canon.concat([name]))};
+  });
+}
+function renameDeep_(scopeKey,p){
+  const sc=DEEP_SCOPES_[scopeKey],name=deepCheckName_(p.newName),segs=deepSplit_(p.path);
+  if(!segs.length)throw new Error('Unknown category level.');
+  return withLock_(30000,()=>{
+    const c=deepNodeCtx_(sc,p),canon=deepCanon_(c.nodes,segs);if(!canon)throw new Error('Level not found. Refresh and try again.');
+    const sibs=canon.length>1?deepFind_(c.nodes,canon.slice(0,-1)).children:c.nodes,idx=canon.length-1;
+    if(sibs.some(x=>nameKey_(x.name)===nameKey_(name)&&nameKey_(x.name)!==nameKey_(canon[idx])))throw new Error('“'+name+'” already exists here.');
+    const sh=sc.sheet(),last=sh.getLastRow();
+    if(last>1){const rng=sh.getRange(2,5,last-1,1),col=rng.getValues(),meta=sh.getRange(2,1,last-1,3).getValues();let ch=false;
+      col.forEach((v,i)=>{const m=meta[i];if(nameKey_(m[0])===nameKey_(c.h)&&nameKey_(m[1])===nameKey_(c.s)&&nameKey_(m[2])===nameKey_(c.ss)&&deepStarts_(v[0],canon)){v[0]=deepReplaceSeg_(v[0],idx,name);ch=true;}});
+      if(ch)rng.setValues(col);}
+    sc.ledgers().forEach(sh2=>{sc.prep(sh2);const n=sh2.getLastRow()-1,vals=sh2.getRange(2,1,n,12).getValues(),col=[],hit=[];
+      vals.forEach((r,i)=>{let v=r[11];if(deepLedgerMatch_(sc,r,c,canon)){v=deepReplaceSeg_(v,idx,name);hit.push(i);}col.push([v]);});
+      if(!hit.length)return;sh2.getRange(2,12,n,1).setValues(col);
+      hit.forEach(i=>{const r=vals[i];if(String(r[sc.modeIdx]).toUpperCase()==='CREDIT'){const d=col[i][0];updateDueForRow_(sc.type,sh2,i+2,r[0],sc.desc(r,d),Number(r[sc.amtIdx])||0,String(r[1]),sc.label(r,d));}});});
+    SpreadsheetApp.flush();
+    return {ok:true,message:'Renamed to “'+name+'”. All saved expenses were updated to match.'};
+  });
+}
+function deleteDeep_(scopeKey,p){
+  const sc=DEEP_SCOPES_[scopeKey],segs=deepSplit_(p.path);
+  if(!segs.length)throw new Error('Unknown category level.');
+  return withLock_(20000,()=>{
+    const c=deepNodeCtx_(sc,p),canon=deepCanon_(c.nodes,segs);if(!canon)throw new Error('Level not found. Refresh and try again.');
+    const used=deepUseCount_(sc,c,canon);
+    if(used>0)throw new Error('This level is used by '+used+' saved expense'+(used===1?'':'s')+'. Rename it instead, or edit those expenses first.');
+    const sh=sc.sheet(),last=sh.getLastRow();if(last<2)throw new Error('Nothing to delete.');
+    const rows=sh.getRange(2,1,last-1,5).getValues(),del=[];
+    rows.forEach((r,i)=>{if(nameKey_(r[0])===nameKey_(c.h)&&nameKey_(r[1])===nameKey_(c.s)&&nameKey_(r[2])===nameKey_(c.ss)&&deepStarts_(r[4],canon))del.push(i+2);});
+    if(!del.length)throw new Error('Level not found. Refresh and try again.');
+    del.sort((a,b)=>b-a).forEach(r=>sh.deleteRow(r));
+    // keep every parent alive when its last child was removed
+    const after=sc.tree(),hh=after.heads.find(x=>nameKey_(x.name)===nameKey_(c.h)),sbb=hh&&hh.subheads.find(x=>nameKey_(x.name)===nameKey_(c.s));
+    if(!hh)sh.appendRow([c.h,'','',new Date(),'']);
+    if(!sbb)sh.appendRow([c.h,c.s,'',new Date(),'']);
+    const hasSS=sbb&&sbb.subsubheads.some(x=>nameKey_(x)===nameKey_(c.ss));
+    if(!hasSS)sh.appendRow([c.h,c.s,c.ss,new Date(),'']);
+    if(canon.length>1){const par=canon.slice(0,-1),pn=deepFind_(((sbb&&sbb.deep)||{})[c.ss]||[],par);if(!pn)sh.appendRow([c.h,c.s,c.ss,new Date(),deepJoin_(par)]);}
+    SpreadsheetApp.flush();
+    return {ok:true,message:'Level deleted.'};
+  });
+}
 
 /* =====================================================================
  * v92 — CLEAN HEAD STRUCTURE (add-only setup + optional entry re-filing)
@@ -1604,8 +1725,8 @@ function applyCleanStructure_(p){
       vals.forEach(r=>{const t=cleanTarget_(r[1],r[2],r[7],r[3]);
         if(!t||t[0]==='Groceries'){report.left++;return;}
         if(t[0]==='Salary / Staff Pay'||t[0]==='Bills & Recharges'){report.skipped[t[0]]=(report.skipped[t[0]]||0)+1;return;}
-        if(nameKey_(r[1])===nameKey_(t[0])&&nameKey_(r[2])===nameKey_(t[1])&&!r[7])return;
-        note([r[1],r[2]].filter(Boolean).join(' › '),t[0]+(t[1]?' › '+t[1]:''));r[1]=t[0];r[2]=t[1];r[7]='';ch=true;report.moved++;});
+        if(nameKey_(r[1])===nameKey_(t[0])&&nameKey_(r[2])===nameKey_(t[1]))return; // v98: already filed correctly — keep its deeper levels
+        note([r[1],r[2]].filter(Boolean).join(' › '),t[0]+(t[1]?' › '+t[1]:''));r[1]=t[0];r[2]=t[1];r[7]='';if(r.length>11)r[11]='';ch=true;report.moved++;});
       if(!dry&&ch)rng.setValues(vals);});
     // Tidy the Grocery dropdown: remove OLD sub-heads/heads (e.g. Household › Rice Mil, Household › Snacks, Vegetables, Fruits) once nothing uses them.
     if(!dry){
@@ -1632,18 +1753,12 @@ function grocerySetupSheet_(){
     groceryLedgerSheets_().forEach(x=>x.getRange(2,2,x.getLastRow()-1,1).getValues().forEach(r=>add(r[0])));
     sh.getRange(2,1,rows.length,4).setValues(rows);
   }
-  // v97: 5th column holds the Sub-sub-sub-head (Created At stays in column D so older data is untouched)
-  if(sh.getMaxColumns()<5)sh.insertColumnsAfter(sh.getMaxColumns(),5-sh.getMaxColumns());
-  if(String(sh.getRange(1,5).getDisplayValue()||'')!=='Sub-sub-subhead')ensureHeaders_(sh,5,['Sub-sub-subhead']);
+  ensureDeepSetupCol_(sh); // v98: column E holds levels 4+ (Created At stays in column D so older data is untouched)
   return sh;
 }
 function getGrocerySetup_(){
-  const sh=grocerySetupSheet_(),last=sh.getLastRow(),rows=last>1?sh.getRange(2,1,last-1,5).getDisplayValues():[],map={},m4={};
-  rows.forEach(r=>{const h=String(r[0]||'').trim(),s1=String(r[1]||'').trim(),s2=String(r[2]||'').trim(),s3=String(r[4]||'').trim();if(!h)return;
-    if(!map[h]){map[h]={};m4[h]={};}if(s1&&!map[h][s1]){map[h][s1]=[];m4[h][s1]={};}
-    if(s1&&s2&&!map[h][s1].includes(s2))map[h][s1].push(s2);
-    if(s1&&s2&&s3){const b=m4[h][s1];if(!b[s2])b[s2]=[];if(!b[s2].includes(s3))b[s2].push(s3);}});
-  return {ok:true,heads:cleanOrderSort_(Object.keys(map).map(name=>({name:name,subheads:Object.keys(map[name]).map(sub=>{const ss=map[name][sub].sort(),m=m4[name][sub],o={};ss.forEach(z=>{if(m[z])o[z]=m[z].slice().sort();});return {name:sub,subsubheads:ss,subsubsubheads:o};})})),CLEAN_GROCERY_)};
+  const sh=grocerySetupSheet_(),last=sh.getLastRow(),rows=last>1?sh.getRange(2,1,last-1,5).getDisplayValues():[];
+  return treeFromRows_(rows,CLEAN_GROCERY_);
 }
 /** Returns the canonical (existing) spelling of a head/sub/sub-sub, creating whichever part is missing. */
 function ensureGroceryPath_(head,sub,subsub,sss){
@@ -1653,18 +1768,15 @@ function ensureGroceryPath_(head,sub,subsub,sss){
   let sb=null;
   if(sub){
     sb=h.subheads.find(x=>nameKey_(x.name)===nameKey_(sub));
-    if(!sb){sh.appendRow([h.name,sub,'',new Date()]);sb={name:sub,subsubheads:[],subsubsubheads:{}};}
+    if(!sb){sh.appendRow([h.name,sub,'',new Date()]);sb={name:sub,subsubheads:[],deep:{}};}
   }
-  let ss='',s3='';
+  let ss='',deep='';
   if(sb&&subsub){
     const f=sb.subsubheads.find(x=>nameKey_(x)===nameKey_(subsub));
     if(f)ss=f;else{sh.appendRow([h.name,sb.name,subsub,new Date()]);ss=subsub;}
-    if(sss){
-      const g=((sb.subsubsubheads||{})[ss]||[]).find(x=>nameKey_(x)===nameKey_(sss));
-      if(g)s3=g;else{sh.appendRow([h.name,sb.name,ss,new Date(),sss]);s3=sss;}
-    }
+    if(sss)deep=ensureDeepPath_(sh,h.name,sb.name,ss,(sb.deep||{})[ss]||[],sss);
   }
-  return {head:h.name,sub:sb?sb.name:'',subsub:ss,subsubsub:s3};
+  return {head:h.name,sub:sb?sb.name:'',subsub:ss,subsubsub:deep};
 }
 function addGroceryNode_(p,level){
   const name=String(p.name||'').trim(),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),max=level==='head'?50:60;
@@ -1681,11 +1793,6 @@ function addGroceryNode_(p,level){
       sh.appendRow([h.name,name,'',new Date()]);return {ok:true,message:'Sub-head added.',head:h.name,name:name};
     }
     const sb=h.subheads.find(x=>nameKey_(x.name)===nameKey_(sub));if(!sb)throw new Error('Choose a sub-head first.');
-    if(level==='subsubsub'){
-      const ssName=String(p.subsubhead||'').trim(),ss=sb.subsubheads.find(x=>nameKey_(x)===nameKey_(ssName));if(!ss)throw new Error('Choose a sub-sub-head first.');
-      if(((sb.subsubsubheads||{})[ss]||[]).some(x=>nameKey_(x)===nameKey_(name)))throw new Error('That sub-sub-sub-head already exists under '+ss+'.');
-      sh.appendRow([h.name,sb.name,ss,new Date(),name]);return {ok:true,message:'Sub-sub-sub-head added.',head:h.name,subhead:sb.name,subsubhead:ss,name:name};
-    }
     if(sb.subsubheads.some(x=>nameKey_(x)===nameKey_(name)))throw new Error('That sub-sub-head already exists under '+sb.name+'.');
     sh.appendRow([h.name,sb.name,name,new Date()]);return {ok:true,message:'Sub-sub-head added.',head:h.name,subhead:sb.name,name:name};
   });
@@ -1698,15 +1805,16 @@ function groceryUseCount_(head,sub,subsub,sss){
       if(nameKey_(r[1])!==nameKey_(head))return;
       if(sub&&nameKey_(r[8])!==nameKey_(sub))return;
       if(subsub&&nameKey_(r[9])!==nameKey_(subsub))return;
-      if(sss&&nameKey_(r[11])!==nameKey_(sss))return;
+      if(sss&&!deepStarts_(r[11],sss))return;
       n++;
     });
   });
   return n;
 }
 function renameGroceryCategory_(p){
-  const level=String(p.level||''),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim(),sss=String(p.subsubsubhead||'').trim(),name=String(p.newName||'').trim();
-  if(['head','sub','subsub','subsubsub'].indexOf(level)<0)throw new Error('Unknown category level.');
+  if(String(p.level||'')==='deep')return renameDeep_('grocery',p);
+  const level=String(p.level||''),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim(),name=String(p.newName||'').trim();
+  if(['head','sub','subsub'].indexOf(level)<0)throw new Error('Unknown category level.');
   if(!name||name.length>(level==='head'?50:60))throw new Error('Enter a name up to '+(level==='head'?50:60)+' characters.');
   return withLock_(30000,()=>{
     const setup=getGrocerySetup_(),h=setup.heads.find(x=>nameKey_(x.name)===nameKey_(head));
@@ -1724,12 +1832,6 @@ function renameGroceryCategory_(p){
         if(!sb.subsubheads.some(x=>nameKey_(x)===nameKey_(subsub)))throw new Error('Sub-sub-head not found. Refresh and try again.');
         if(sb.subsubheads.some(x=>nameKey_(x)===nameKey_(name)&&nameKey_(x)!==nameKey_(subsub)))throw new Error('That sub-sub-head already exists under '+sb.name+'.');
         rows.forEach(r=>{if(nameKey_(r[0])===nameKey_(head)&&nameKey_(r[1])===nameKey_(sub)&&nameKey_(r[2])===nameKey_(subsub))r[2]=name;});
-      }else{
-        const ss=sb.subsubheads.find(x=>nameKey_(x)===nameKey_(subsub));if(!ss)throw new Error('Sub-sub-head not found. Refresh and try again.');
-        const list=(sb.subsubsubheads||{})[ss]||[];
-        if(!list.some(x=>nameKey_(x)===nameKey_(sss)))throw new Error('Sub-sub-sub-head not found. Refresh and try again.');
-        if(list.some(x=>nameKey_(x)===nameKey_(name)&&nameKey_(x)!==nameKey_(sss)))throw new Error('That sub-sub-sub-head already exists under '+ss+'.');
-        rows.forEach(r=>{if(nameKey_(r[0])===nameKey_(head)&&nameKey_(r[1])===nameKey_(sub)&&nameKey_(r[2])===nameKey_(subsub)&&nameKey_(r[4])===nameKey_(sss))r[4]=name;});
       }
     }
     if(rows.length)rng.setValues(rows);
@@ -1742,9 +1844,7 @@ function renameGroceryCategory_(p){
         if(level==='head'){r[1]=name;changed.push(i);return;}
         if(nameKey_(r[8])!==nameKey_(sub))return;
         if(level==='sub'){r[8]=name;changed.push(i);return;}
-        if(nameKey_(r[9])!==nameKey_(subsub))return;
-        if(level==='subsub'){r[9]=name;changed.push(i);return;}
-        if(nameKey_(r[11])===nameKey_(sss)){r[11]=name;changed.push(i);}
+        if(nameKey_(r[9])===nameKey_(subsub)){r[9]=name;changed.push(i);}
       });
       if(!changed.length)return;
       sh.getRange(2,1,n,12).setValues(vals);
@@ -1755,10 +1855,11 @@ function renameGroceryCategory_(p){
   });
 }
 function deleteGroceryCategory_(p){
-  const level=String(p.level||''),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim(),sss=String(p.subsubsubhead||'').trim();
-  if(['head','sub','subsub','subsubsub'].indexOf(level)<0)throw new Error('Unknown category level.');
+  if(String(p.level||'')==='deep')return deleteDeep_('grocery',p);
+  const level=String(p.level||''),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim();
+  if(['head','sub','subsub'].indexOf(level)<0)throw new Error('Unknown category level.');
   return withLock_(20000,()=>{
-    const used=groceryUseCount_(head,level==='head'?'':sub,(level==='subsub'||level==='subsubsub')?subsub:'',level==='subsubsub'?sss:'');
+    const used=groceryUseCount_(head,level==='head'?'':sub,level==='subsub'?subsub:'');
     if(used>0)throw new Error('This category is used by '+used+' saved grocery expense'+(used===1?'':'s')+'. Rename it instead, or edit those expenses first.');
     const s=grocerySetupSheet_(),last=s.getLastRow();if(last<2)throw new Error('Nothing to delete.');
     const rows=s.getRange(2,1,last-1,5).getValues(),del=[];
@@ -1767,9 +1868,7 @@ function deleteGroceryCategory_(p){
       if(level==='head'){del.push(i+2);return;}
       if(nameKey_(r[1])!==nameKey_(sub))return;
       if(level==='sub'){del.push(i+2);return;}
-      if(nameKey_(r[2])!==nameKey_(subsub))return;
-      if(level==='subsub'){del.push(i+2);return;}
-      if(nameKey_(r[4])===nameKey_(sss))del.push(i+2);
+      if(nameKey_(r[2])===nameKey_(subsub))del.push(i+2);
     });
     if(!del.length)throw new Error('Category not found. Refresh and try again.');
     del.sort((a,b)=>b-a).forEach(r=>s.deleteRow(r));
@@ -1777,7 +1876,6 @@ function deleteGroceryCategory_(p){
       const after=getGrocerySetup_(),hh=after.heads.find(x=>nameKey_(x.name)===nameKey_(head)),sbb=hh&&hh.subheads.find(x=>nameKey_(x.name)===nameKey_(sub));
       if(!hh)s.appendRow([head,'','',new Date()]);
       if(level!=='sub'&&!sbb)s.appendRow([head,sub,'',new Date()]);
-      if(level==='subsubsub'&&!(sbb&&sbb.subsubheads.some(x=>nameKey_(x)===nameKey_(subsub))))s.appendRow([head,sub,subsub,new Date()]);
     }
     SpreadsheetApp.flush();
     return {ok:true,message:'Category deleted.'};
@@ -1836,6 +1934,7 @@ function cascadeRecurringRename_(head,sub,subsub,level,newName){
   if(an>1)as.getRange(2,1,an-1,13).getValues().forEach((r,i)=>{if(r[10])as.getRange(i+2,2).setValue(catPath_(r[10],r[11],r[12]));});
 }
 function renameOtherCategory_(p){
+  if(String(p.level||'')==='deep')return renameDeep_('other',p);
   const level=String(p.level||''),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim(),name=String(p.newName||'').trim();
   if(['head','sub','subsub'].indexOf(level)<0)throw new Error('Unknown category level.');
   if(!name||name.length>(level==='head'?50:60))throw new Error('Enter a name up to '+(level==='head'?50:60)+' characters.');
@@ -1868,6 +1967,7 @@ function renameOtherCategory_(p){
   return {ok:true,message:'Renamed to “'+name+'”. All saved expenses were updated to match.'};
 }
 function deleteOtherCategory_(p){
+  if(String(p.level||'')==='deep')return deleteDeep_('other',p);
   const level=String(p.level||''),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim();
   if(['head','sub','subsub'].indexOf(level)<0)throw new Error('Unknown category level.');
   const lock=LockService.getScriptLock();lock.waitLock(20000);

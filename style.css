@@ -767,12 +767,12 @@ input::placeholder,textarea::placeholder{
 .cat-node .cat-tag{display:block;font-size:9px;letter-spacing:.9px;color:var(--muted);font-weight:900;margin-bottom:3px}
 .cat-node .cat-actions{display:flex;gap:6px;flex:none}
 .cat-level-1{background:#f7faf2;border-color:#dfe8d3}
-.cat-level-2{margin-left:16px}.cat-level-3{margin-left:32px;background:#fcfdfb}.cat-level-4{margin-left:48px;background:#f8fbf3}
+.cat-level-2{margin-left:16px}.cat-level-3{margin-left:32px;background:#fcfdfb}.cat-level-4{margin-left:48px;background:#f8fbf3}.cat-level-5{margin-left:64px;background:#f5f9ee}.cat-level-6{margin-left:80px;background:#f2f7ea}.cat-level-7{margin-left:96px;background:#eff5e6}.cat-level-8{margin-left:112px;background:#ecf3e2}.afv-deep-host:not([hidden]){display:contents}
 .cat-add-row{display:flex;gap:8px;margin-left:inherit}.cat-add-row input{flex:1;min-width:0;border:1px dashed #c9d4bc;border-radius:10px;padding:9px 11px;font:inherit;font-size:13px;background:#fff}
-.cat-add-row.l2{margin-left:16px}.cat-add-row.l3{margin-left:32px}.cat-add-row.l4{margin-left:48px}
+.cat-add-row.l2{margin-left:16px}.cat-add-row.l3{margin-left:32px}.cat-add-row.l4{margin-left:48px}.cat-add-row.l5{margin-left:64px}.cat-add-row.l6{margin-left:80px}.cat-add-row.l7{margin-left:96px}.cat-add-row.l8{margin-left:112px}
 .cat-rename-input{flex:1;min-width:0;border:1.5px solid #a8e91b;border-radius:10px;padding:9px 11px;font:inherit;font-size:14px;font-weight:650}
 .cat-status{min-height:20px;font-size:13px;margin:12px 0 0;color:#2f6b12}.cat-status.error{color:#a2352a}
-@media(max-width:520px){.cat-node{flex-wrap:wrap}.cat-node .cat-actions{width:100%;justify-content:flex-end}.cat-level-2{margin-left:10px}.cat-level-3{margin-left:20px}.cat-level-4{margin-left:30px}.cat-add-row.l2{margin-left:10px}.cat-add-row.l3{margin-left:20px}.cat-add-row.l4{margin-left:30px}}
+@media(max-width:520px){.cat-node{flex-wrap:wrap}.cat-node .cat-actions{width:100%;justify-content:flex-end}.cat-level-2{margin-left:10px}.cat-level-3{margin-left:20px}.cat-level-4{margin-left:30px}.cat-level-5{margin-left:40px}.cat-level-6{margin-left:50px}.cat-level-7{margin-left:60px}.cat-level-8{margin-left:70px}.cat-add-row.l2{margin-left:10px}.cat-add-row.l3{margin-left:20px}.cat-add-row.l4{margin-left:30px}.cat-add-row.l5{margin-left:40px}.cat-add-row.l6{margin-left:50px}.cat-add-row.l7{margin-left:60px}.cat-add-row.l8{margin-left:70px}}
 html.nav-open,html.nav-open body{overflow:hidden}
 
 /* v79b: open dropdown always above the sticky header; compact trigger text so short words such as DECEMBER never break */

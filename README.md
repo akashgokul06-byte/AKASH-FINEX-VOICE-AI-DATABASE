@@ -1,11 +1,19 @@
-## v97 — 4th level for Grocery: Sub-sub-sub-head
-- Grocery now has four levels: Head › Sub-head › Sub-sub-head › **Sub-sub-sub-head**, e.g. Groceries › Provisions › Shop name › Balaji Anna Shop.
-- Grocery tab → Manage grocery heads → NEW SUB-SUB-SUB-HEAD UNDER SELECTED SUB-SUB-HEAD. The 4th dropdown appears in the Grocery form, the voice-tab manual entry and the EDIT dialog only when the chosen sub-sub-head has items.
-- EDIT / RENAME / DELETE GROCERY HEADS shows the new tier; renaming updates every saved expense, and a shop that still has entries cannot be deleted.
-- Voice: say the last-level name (e.g. “Balaji Anna Shop 500 cash”).
-- Analytics list, CSV export (new Sub-sub-subcategory column) and PDF reports show the full path; Balaji is still picked up as the Shop in the Shop breakdown.
-- ARRANGE HEADS & SUB-HEADS no longer flattens entries already filed under Groceries › a clean sub-head (so Shop name / shop entries stay intact).
-- Google Sheets: GROCERY_SETUP gets column E (Sub-sub-subhead) and each EXPENSES_YYYY sheet gets column L (Sub-sub-sub-category) automatically. Old rows are untouched.
+## v99 — Voice: several items in one breath + same name in two places
+- Say several items without pausing: “Repairs Activa 500 Petrol Activa 200” becomes two entries. Each amount (with its rupees / cash / UPI / credit words) ends an entry; a spoken date applies to the ones after it. Dates and quantities (5 kg, 1.5 litres) are not treated as amounts.
+- When the same last-level name exists in two places (Activa under Repairs and under Petrol), say the word that tells them apart (any level above it: sub-head, sub-sub-head, level 4 …). It now picks the right branch and does not leave that word in the description.
+- If you say only the shared name (“Activa 500”) the app no longer guesses: it shows “Choose a category” so you pick the right one.
+- Tip: say the name first and the amount last for each item.
+
+## v98 — Dynamic levels (Grocery and Other)
+- Both Grocery and Other now go as deep as you like (up to 8 levels): Head › Sub-head › Sub-sub-head › Sub-sub-sub-head › Level 5 › Level 6 … e.g. Groceries › Provisions › Shop name › Balaji Anna Shop › Counter 2.
+- Forms (Grocery tab, voice-tab manual entry, Other tab, EDIT dialog): after the sub-sub-head, a new dropdown appears for every level that has items, one under the other, and stops at the last level.
+- Add a level: choose the item you want to add under, type the name in “NEW LEVEL UNDER …” (the label shows the exact path) and tap ＋ ADD NEXT LEVEL. Or use EDIT / RENAME / DELETE HEADS: every item, at every depth, has an ADD row, RENAME and DELETE.
+- Renaming any level updates every saved expense below it (and credit dues). An item whose level or descendants have saved expenses cannot be deleted.
+- Voice: say the last-level name (e.g. “Balaji Anna Shop 500 cash”). Other tab voice also picks the deepest spoken match.
+- Lists, Analytics, CSV (new “Sub-sub-subcategory” column holds the full 4+ path) and PDF reports show the full path.
+- ARRANGE HEADS & SUB-HEADS no longer flattens entries already filed under a clean head/sub-head, in either ledger.
+- Google Sheets: GROCERY_SETUP and OTHER_EXPENSE_SETUP get column E, and every EXPENSES_YYYY / OTHER_EXPENSES_YYYY sheet gets column L, headed “Levels 4+ (path)”. They hold the path as “A › B › C”. Old rows are untouched. (v97 data is read as-is.) The character › cannot be used in a level-4+ name.
+- Not yet deeper than 3 levels: recurring items, advances and the Analytics / Other filter dropdowns (they still filter on the first three levels; deeper levels show in the rows and reports).
 - Apps Script: paste the new Code.gs and deploy a NEW VERSION.
 
 ## v96 — Arrange preview fits the screen

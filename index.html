@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f3f3f1"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700&text=%E2%82%B9&display=swap"><link rel="manifest" href="manifest.webmanifest"><meta name="application-name" content="AKASH FINEX VOICE AI"><meta name="apple-mobile-web-app-title" content="AKASH FINEX VOICE AI"><meta name="mobile-web-app-capable" content="yes"><link rel="icon" href="favicon.ico?v=87" sizes="any"><link rel="icon" href="icon-32.png?v=87" type="image/png" sizes="32x32"><link rel="icon" href="icon-192.png?v=87" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="icon-180.png?v=87"><meta name="description" content="AKASH FINEX VOICE AI (AFV AI) — Speak Your Expenses. Let Intelligence Track Them.">
-  <title>AKASH FINEX VOICE AI</title><link rel="stylesheet" href="style.css?v=97">
+  <title>AKASH FINEX VOICE AI</title><link rel="stylesheet" href="style.css?v=99">
 </head>
 <body>
   <div class="app-shell">
@@ -28,7 +28,7 @@
             <div class="form-field manual-grocery-field" hidden><label for="manualCategory">GROCERY HEAD</label><select id="manualCategory"><option>Vegetables</option><option>Fruits</option><option>Groceries</option><option>Household</option><option>Other</option></select></div>
             <div class="form-field manual-grocery-field" hidden><label for="manualSubcategory">SUB-HEAD (OPTIONAL)</label><select id="manualSubcategory"><option value="">None</option></select></div>
             <div class="form-field manual-grocery-field" hidden><label for="manualSubsubcategory">SUB-SUB-HEAD (OPTIONAL)</label><select id="manualSubsubcategory"><option value="">None</option></select></div>
-            <div class="form-field manual-grocery-field" hidden><label for="manualSubsubsubcategory">SUB-SUB-SUB-HEAD (OPTIONAL)</label><select id="manualSubsubsubcategory"><option value="">None</option></select></div>
+            <div id="manualDeepHost" class="afv-deep-host manual-grocery-field" hidden></div>
             <div class="form-field manual-grocery-field" hidden><label for="manualItem">ITEM / DESCRIPTION (OPTIONAL)</label><input id="manualItem" maxlength="100" placeholder="e.g. Tomato, rice — or leave blank"></div>
             <div class="form-field manual-other-field" hidden><label for="manualHead">EXPENSE HEAD</label><input id="manualHead" maxlength="50" placeholder="e.g. Travel"></div>
             <div class="form-field manual-other-field" hidden><label for="manualSubhead">SUBCATEGORY</label><input id="manualSubhead" maxlength="60" placeholder="e.g. Varkala"></div>
@@ -62,7 +62,7 @@
           <div class="form-field"><label for="expenseCategory">GROCERY HEAD</label><select id="expenseCategory"><option>Vegetables</option><option>Fruits</option><option>Groceries</option><option>Household</option><option>Other</option></select></div>
           <div class="form-field"><label for="expenseSubcategory">SUB-HEAD (OPTIONAL)</label><select id="expenseSubcategory"><option value="">None</option></select></div>
           <div class="form-field full"><label for="expenseSubsubcategory">SUB-SUB-HEAD (OPTIONAL)</label><select id="expenseSubsubcategory"><option value="">None</option></select></div>
-          <div class="form-field full"><label for="expenseSubsubsubcategory">SUB-SUB-SUB-HEAD (OPTIONAL)</label><select id="expenseSubsubsubcategory"><option value="">None</option></select></div>
+          <div id="expenseDeepHost" class="afv-deep-host"></div>
           <div class="form-field full"><label for="expenseItem">ITEM / DESCRIPTION (OPTIONAL)</label><input id="expenseItem" type="text" maxlength="100" placeholder="e.g. Tomato, rice, oil — or leave blank"></div>
           <div class="form-field"><label for="expenseAmount">AMOUNT (₹)</label><input id="expenseAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="e.g. 120"></div>
           <div class="form-field"><label for="groceryPaymentMode">PAYMENT MODE (OPTIONAL)</label><select id="groceryPaymentMode"><option value="">NOT SPECIFIED (OPTIONAL)</option><option value="CASH">CASH — PAID, NO DUE</option><option value="UPI">UPI — PAID, NO DUE</option><option value="CREDIT">CREDIT — CREATE PENDING DUE</option></select></div><div class="form-field full"><label for="expenseNotes">NOTES (OPTIONAL)</label><input id="expenseNotes" type="text" maxlength="200" placeholder="Shop name or extra details"></div>
@@ -74,7 +74,7 @@
           <div class="form-field"><label for="newGroceryHeadName">NEW GROCERY HEAD</label><input id="newGroceryHeadName" maxlength="50" placeholder="e.g. Raja Mama Shop"></div><button id="addGroceryHeadBtn" class="outline-btn add-category-btn" type="button">＋ ADD HEAD</button>
           <div class="form-field full"><label for="newGrocerySubheadName">NEW SUB-HEAD UNDER SELECTED HEAD</label><input id="newGrocerySubheadName" maxlength="60" placeholder="e.g. Vegetables"></div><button id="addGrocerySubheadBtn" class="outline-btn full" type="button">＋ ADD SUB-HEAD</button>
           <div class="form-field full"><label for="newGrocerySubsubheadName">NEW SUB-SUB-HEAD UNDER SELECTED SUB-HEAD</label><input id="newGrocerySubsubheadName" maxlength="60" placeholder="e.g. Monthly bill"></div><button id="addGrocerySubsubheadBtn" class="outline-btn full" type="button">＋ ADD SUB-SUB-HEAD</button>
-          <div class="form-field full"><label for="newGrocerySubsubsubheadName">NEW SUB-SUB-SUB-HEAD UNDER SELECTED SUB-SUB-HEAD</label><input id="newGrocerySubsubsubheadName" maxlength="60" placeholder="e.g. Balaji Anna Shop"></div><button id="addGrocerySubsubsubheadBtn" class="outline-btn full" type="button">＋ ADD SUB-SUB-SUB-HEAD</button>
+          <div class="form-field full"><label id="groceryDeepTarget" for="newGroceryDeepName">NEW LEVEL UNDER THE SELECTED ITEM</label><input id="newGroceryDeepName" maxlength="60" placeholder="e.g. Balaji Anna Shop"></div><button id="addGroceryDeepBtn" class="outline-btn full" type="button">＋ ADD NEXT LEVEL</button>
           <button id="openGroceryCatEditor" class="outline-btn full cat-editor-open" type="button">✎ EDIT / RENAME / DELETE GROCERY HEADS</button><div id="groceryHeadStatus" class="status-message full"></div>
         </div>
         <div class="records-head"><h3>Monthly grocery history</h3></div>
@@ -92,6 +92,7 @@
             <div class="form-field"><label for="otherHead">EXPENSE HEAD</label><select id="otherHead"></select></div>
             <div class="form-field"><label for="otherSubhead">SUBHEAD / TRIP / PROJECT</label><select id="otherSubhead"></select></div>
             <div class="form-field"><label for="otherSubsubhead">SUB-SUBCATEGORY</label><select id="otherSubsubhead"><option value="">Optional</option></select></div>
+            <div id="otherDeepHost" class="afv-deep-host"></div>
             <div class="form-field full"><label for="otherDescription">DESCRIPTION</label><input id="otherDescription" maxlength="160" placeholder="e.g. Hotel booking"></div>
             <div class="form-field"><label for="otherAmount">AMOUNT (₹)</label><input id="otherAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="2500"></div>
             <div class="form-field"><label for="otherPaymentMode">PAYMENT MODE (OPTIONAL)</label><select id="otherPaymentMode"><option value="">NOT SPECIFIED (OPTIONAL)</option><option value="CASH">CASH — PAID, NO DUE</option><option value="UPI">UPI — PAID, NO DUE</option><option value="CREDIT">CREDIT — CREATE PENDING DUE</option></select></div><div class="form-field"><label for="otherDate">DATE</label><input id="otherDate" type="date"></div>
@@ -101,7 +102,7 @@
         <div class="records-head"><h3>Manage expense heads</h3><span>CUSTOMISE</span></div>
         <div class="grocery-form">
           <div class="form-field"><label for="newHeadName">NEW EXPENSE HEAD</label><input id="newHeadName" maxlength="50" placeholder="e.g. Travel"></div><button id="addHeadBtn" class="outline-btn add-category-btn">＋ ADD HEAD</button>
-          <div class="form-field full"><label for="newSubheadName">NEW SUBCATEGORY UNDER SELECTED MAIN CATEGORY</label><input id="newSubheadName" maxlength="60" placeholder="e.g. Travel"></div><button id="addSubheadBtn" class="outline-btn full">＋ ADD SUBCATEGORY</button><div class="form-field full"><label for="newSubsubheadName">NEW SUB-SUBCATEGORY UNDER SELECTED SUBCATEGORY</label><input id="newSubsubheadName" maxlength="60" placeholder="e.g. OT"></div><button id="addSubsubheadBtn" class="outline-btn full">＋ ADD SUB-SUBCATEGORY</button><button id="openCatEditor" class="outline-btn full cat-editor-open" type="button">✎ EDIT / RENAME / DELETE CATEGORIES</button>
+          <div class="form-field full"><label for="newSubheadName">NEW SUBCATEGORY UNDER SELECTED MAIN CATEGORY</label><input id="newSubheadName" maxlength="60" placeholder="e.g. Travel"></div><button id="addSubheadBtn" class="outline-btn full">＋ ADD SUBCATEGORY</button><div class="form-field full"><label for="newSubsubheadName">NEW SUB-SUBCATEGORY UNDER SELECTED SUBCATEGORY</label><input id="newSubsubheadName" maxlength="60" placeholder="e.g. OT"></div><button id="addSubsubheadBtn" class="outline-btn full">＋ ADD SUB-SUBCATEGORY</button><div class="form-field full"><label id="otherDeepTarget" for="newOtherDeepName">NEW LEVEL UNDER THE SELECTED ITEM</label><input id="newOtherDeepName" maxlength="60" placeholder="e.g. Hotel Sterling"></div><button id="addOtherDeepBtn" class="outline-btn full" type="button">＋ ADD NEXT LEVEL</button><button id="openCatEditor" class="outline-btn full cat-editor-open" type="button">✎ EDIT / RENAME / DELETE CATEGORIES</button>
 <button id="applyCleanStructureBtn" class="outline-btn full cat-editor-open" type="button">⇅ ARRANGE HEADS &amp; SUB-HEADS (CLEAN STRUCTURE)</button><div id="headStatus" class="status-message full"></div>
         </div>
         <div class="filters"><div><label for="otherMonth">MONTH</label><select id="otherMonth"><option value="">Select month</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></div><div><label for="otherYear">YEAR</label><select id="otherYear"><option value="2026">2026</option></select></div></div>
@@ -169,5 +170,5 @@
       <div class="delete-actions"><button id="cancelDeleteBtn" class="outline-btn">CANCEL</button><button id="confirmDeleteBtn" class="danger-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7"/></svg> DELETE</button></div>
     </div>
   </div>
-  <script src="script.js?v=97"></script>
+  <script src="script.js?v=99"></script>
 </body></html>

@@ -74,6 +74,7 @@ function doGet(e) {
       case 'deleteGroceryCategory': result = deleteGroceryCategory_(p); break;
       case 'renameOtherCategory': result = renameOtherCategory_(p); break;
       case 'deleteOtherCategory': result = deleteOtherCategory_(p); break;
+      case 'applyCleanStructure': result = applyCleanStructure_(p); break;
       default: result = {ok:false, error:'Unknown action: ' + action};
     }
   } catch (err) {
@@ -640,7 +641,7 @@ function getOtherSetup_() {
   const sh=otherSetupSheet_(),last=sh.getLastRow(),rows=last>1?sh.getRange(2,1,last-1,3).getDisplayValues():[],map={};
   rows.forEach(r=>{const h=String(r[0]||'').trim(),s=String(r[1]||'').trim(),ss=String(r[2]||'').trim();if(!h)return;
     if(!map[h])map[h]={};if(s&&!map[h][s])map[h][s]=[];if(s&&ss&&!map[h][s].includes(ss))map[h][s].push(ss);});
-  return {ok:true,heads:Object.keys(map).sort().map(name=>({name:name,subheads:Object.keys(map[name]).sort().map(sub=>({name:sub,subsubheads:map[name][sub].sort()}))}))};
+  return {ok:true,heads:cleanOrderSort_(Object.keys(map).map(name=>({name:name,subheads:Object.keys(map[name]).map(sub=>({name:sub,subsubheads:map[name][sub].sort()}))})),CLEAN_OTHER_)};
 }
 function addOtherHead_(p) {
   const name=String(p.name||'').trim();if(!name||name.length>50)throw new Error('Enter a head name up to 50 characters.');
@@ -1535,6 +1536,72 @@ function updateLedgerRow_(type,p){
  * their categories are seeded as heads the first time the setup sheet is created.
  * ===================================================================== */
 const GROCERY_SEED_=['Vegetables','Fruits','Groceries','Household','Other'];
+
+/* =====================================================================
+ * v92 — CLEAN HEAD STRUCTURE (add-only setup + optional entry re-filing)
+ * Groceries tree lives in GROCERY_SETUP; every other head lives in OTHER_EXPENSE_SETUP. Milk is its own module.
+ * ===================================================================== */
+const CLEAN_GROCERY_={'Groceries':['Provisions','Snacks','Rice Mill','Fruits','Vegetables','Other']};
+const CLEAN_OTHER_={'Household':['Cleaning','Gas','Utensils','Repairs'],'Personal Care':['Haircut','Toiletries'],'Medical':['Hospital','Medicines'],'Insurance':['Health','Vehicle'],'Vehicle':['Petrol','Service','Repairs'],'Bills & Recharges':['Mobile','DTH','Internet','Electricity'],'Education':['College fees'],'Travel':['Tickets','Trips'],'Entertainment':['Movie ticket'],'Pooja':['Flower'],'Salary / Staff Pay':['Indhu','Vijaya']};
+const CLEAN_RULES_=[
+ ['Entertainment','Movie ticket',/movie|cinema|film|theatre|theater/],
+ ['Salary / Staff Pay','',/salary|staff|indhu|vijaya/],
+ ['Insurance','',/insur/],
+ ['Vehicle','Petrol',/petrol|fuel|diesel/],['Vehicle','Service',/(vehicle|bike|car)[\s\S]*service|service[\s\S]*(vehicle|bike|car)/],['Vehicle','Repairs',/(vehicle|bike|car)[\s\S]*repair|repair[\s\S]*(vehicle|bike|car)/],
+ ['Bills & Recharges','Mobile',/mobile|recharge/],['Bills & Recharges','DTH',/dth|set\s*top|set\s*up\s*box|setup\s*box|\btv\b/],['Bills & Recharges','Internet',/internet|wifi|wi-fi|broadband/],['Bills & Recharges','Electricity',/electric|eb\s*bill|current\s*bill|tneb/],
+ ['Medical','Hospital',/hospital|doctor|clinic/],['Medical','Medicines',/medicine|pharmacy|tablet/],
+ ['Personal Care','Haircut',/haircut|salon|barber/],['Personal Care','Toiletries',/toiletr|shampoo|toothpaste/],
+ ['Education','College fees',/college|fees|education|exam/],
+ ['Travel','Tickets',/ticket|train|flight|bus fare/],['Travel','Trips',/trip|ooty|tour/],
+ ['Pooja','Flower',/pooja|puja|flower/],
+ ['Groceries','Snacks',/snack/],['Groceries','Rice Mill',/rice\s*mil/],['Groceries','Fruits',/fruit/],['Groceries','Vegetables',/vegetable|veggie/],['Groceries','Provisions',/provision|^groceries$|^grocery$/],
+ ['Household','Cleaning',/clean|soap|detergent/],['Household','Gas',/\bgas\b|cylinder/],['Household','Utensils',/utensil/],['Household','Repairs',/repair/]];
+/** Where should an entry with this old path live? Returns [head,sub] or null when no rule is confident. */
+function cleanTarget_(head,sub,subsub,text){
+  const parts=[subsub,sub,head].map(x=>String(x||'').toLowerCase().trim()),hay=[head,sub,subsub,text].map(x=>String(x||'').toLowerCase()).join(' | ');
+  for(const lv of parts.concat([hay])){if(!lv)continue;const m=CLEAN_RULES_.find(a=>a[2].test(lv));if(m){let h=m[0],s=m[1];
+    if(!s&&h==='Insurance')s=/vehicle|bike|car|two/.test(hay)?'Vehicle':/health|mediclaim/.test(hay)?'Health':'';
+    if(h==='Salary / Staff Pay')s=/indhu/.test(hay)?'Indhu':/vijaya/.test(hay)?'Vijaya':'';
+    return [h,s];}}
+  return null;
+}
+function cleanOrderSort_(heads,order){ // clean heads first in the order of the table, the rest A–Z after them
+  const keys=Object.keys(order),ix=n=>{const i=keys.findIndex(k=>nameKey_(k)===nameKey_(n));return i<0?999:i};
+  heads.sort((a,b)=>ix(a.name)-ix(b.name)||a.name.localeCompare(b.name));
+  heads.forEach(h=>{const subs=order[keys.find(k=>nameKey_(k)===nameKey_(h.name))]||[],sx=n=>{const i=subs.findIndex(k=>nameKey_(k)===nameKey_(n));return i<0?999:i};
+    h.subheads.sort((a,b)=>sx(a.name)-sx(b.name)||a.name.localeCompare(b.name));});
+  return heads;
+}
+/** p.migrate='1' also re-files saved entries; p.dry!=='0' (default) only reports what would change. Nothing is ever deleted. */
+function applyCleanStructure_(p){
+  const migrate=String(p.migrate||'')==='1',dry=String(p.dry||'1')!=='0';
+  return withLock_(60000,()=>{
+    const report={ok:true,dry:dry&&migrate,added:0,moved:0,left:0,skipped:{},moves:{}};
+    const addTree=(sh,getter,tree)=>{Object.keys(tree).forEach(h=>{let cur=getter().heads.find(x=>nameKey_(x.name)===nameKey_(h));
+      if(!cur){if(!(migrate&&dry))sh.appendRow([h,'','',new Date()]);report.added++;cur={name:h,subheads:[]};}
+      tree[h].forEach(s=>{if(!cur.subheads.some(x=>nameKey_(x.name)===nameKey_(s))){if(!(migrate&&dry))sh.appendRow([cur.name,s,'',new Date()]);report.added++;}});});};
+    addTree(grocerySetupSheet_(),getGrocerySetup_,CLEAN_GROCERY_);
+    addTree(otherSetupSheet_(),getOtherSetup_,CLEAN_OTHER_);
+    if(!migrate){SpreadsheetApp.flush();return report;}
+    const note=(a,b)=>{const k=a+' → '+b;report.moves[k]=(report.moves[k]||0)+1;};
+    // Grocery ledger: B head, I sub, J subsub, C item, notes — only moves into the Groceries tree
+    groceryLedgerSheets_().forEach(sh=>{prepareExpenseSheet_(sh,'grocery');const n=sh.getLastRow()-1,rng=sh.getRange(2,1,n,10),vals=rng.getValues(),ch=[];
+      vals.forEach((r,i)=>{const t=cleanTarget_(r[1],r[8],r[9],r[2]);
+        if(!t||t[0]!=='Groceries'){report.left++;return;}
+        const sub=t[1]||'Provisions';if(nameKey_(r[1])===nameKey_('Groceries')&&nameKey_(r[8])===nameKey_(sub)&&!r[9])return;
+        note([r[1],r[8]].filter(Boolean).join(' › '),'Groceries › '+sub);r[1]='Groceries';r[8]=sub;r[9]='';ch.push(i);report.moved++;});
+      if(!dry&&ch.length){rng.setValues(vals);ch.forEach(i=>{const r=vals[i];if(String(r[7]).toUpperCase()==='CREDIT')updateDueForRow_('grocery',sh,i+2,r[0],groceryDesc_(r[1],r[8],r[9],r[2]),Number(r[3])||0,String(r[1]),grocerySubLabel_(r[8],r[9]));});}});
+    // Other ledger: B head, C sub, H subsub. Salary and Bills & Recharges are left for the category editor because recurring items and advances point at them.
+    otherLedgerSheets_().forEach(sh=>{const n=sh.getLastRow()-1,w=Math.max(8,sh.getLastColumn()),rng=sh.getRange(2,1,n,w),vals=rng.getValues();let ch=false;
+      vals.forEach(r=>{const t=cleanTarget_(r[1],r[2],r[7],r[3]);
+        if(!t||t[0]==='Groceries'){report.left++;return;}
+        if(t[0]==='Salary / Staff Pay'||t[0]==='Bills & Recharges'){report.skipped[t[0]]=(report.skipped[t[0]]||0)+1;return;}
+        if(nameKey_(r[1])===nameKey_(t[0])&&nameKey_(r[2])===nameKey_(t[1])&&!r[7])return;
+        note([r[1],r[2]].filter(Boolean).join(' › '),t[0]+(t[1]?' › '+t[1]:''));r[1]=t[0];r[2]=t[1];r[7]='';ch=true;report.moved++;});
+      if(!dry&&ch)rng.setValues(vals);});
+    SpreadsheetApp.flush();return report;
+  });
+}
 function groceryLedgerSheets_(){return ss_().getSheets().filter(sh=>/^EXPENSES_20\d{2}$/.test(sh.getName())&&sh.getLastRow()>1)}
 function grocerySetupSheet_(){
   const ss=ss_();let sh=ss.getSheetByName('GROCERY_SETUP');
@@ -1554,7 +1621,7 @@ function getGrocerySetup_(){
   const sh=grocerySetupSheet_(),last=sh.getLastRow(),rows=last>1?sh.getRange(2,1,last-1,3).getDisplayValues():[],map={};
   rows.forEach(r=>{const h=String(r[0]||'').trim(),s1=String(r[1]||'').trim(),s2=String(r[2]||'').trim();if(!h)return;
     if(!map[h])map[h]={};if(s1&&!map[h][s1])map[h][s1]=[];if(s1&&s2&&!map[h][s1].includes(s2))map[h][s1].push(s2);});
-  return {ok:true,heads:Object.keys(map).sort().map(name=>({name:name,subheads:Object.keys(map[name]).sort().map(sub=>({name:sub,subsubheads:map[name][sub].sort()}))}))};
+  return {ok:true,heads:cleanOrderSort_(Object.keys(map).map(name=>({name:name,subheads:Object.keys(map[name]).map(sub=>({name:sub,subsubheads:map[name][sub].sort()}))})),CLEAN_GROCERY_)};
 }
 /** Returns the canonical (existing) spelling of a head/sub/sub-sub, creating whichever part is missing. */
 function ensureGroceryPath_(head,sub,subsub){

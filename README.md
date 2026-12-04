@@ -1,3 +1,14 @@
+## v93 — Movie ticket, ordered lists, Groceries detail switch
+- New head Entertainment › Movie ticket (applied by ARRANGE HEADS & SUB-HEADS; paste the new Code.gs and deploy a NEW VERSION).
+- Analytics category filters follow the clean order.
+- New GROCERIES DETAIL filter in Analytics: by default Groceries appear as one total, with one row per month in the transaction list; choose SHOW EVERY GROCERY ENTRY to see each purchase and the Breakdown under Groceries. The choice is remembered in this browser.
+
+## v92 — Arrange heads & sub-heads
+- New button on the Other tab: ARRANGE HEADS & SUB-HEADS. It shows a preview, then adds the clean heads and sub-heads (add-only, nothing deleted) and re-files old entries (e.g. Household › Snacks → Groceries › Snacks).
+- Head and sub-head lists everywhere now follow the order of the clean structure.
+- Salary and Bills & Recharges entries are not re-filed automatically; rename those with EDIT / RENAME so recurring items and advances follow.
+- Apps Script: paste the new Code.gs and deploy a NEW VERSION.
+
 ## v91 — Clean head structure in Analytics
 - Analytics rolls entries up to one clean head: Groceries, Household, Milk, Personal Care, Medical, Insurance, Vehicle, Bills & Recharges, Education, Travel, Pooja, Salary / Staff Pay. Snacks, Rice Mill, Fruits, Vegetables and Provisions all count under Groceries. Milk stays separate.
 - New BREAKDOWN filter: off (one line per head), by sub-head, or by shop (Balaji, Raja Mama, Satish, Venkatesan, Market).

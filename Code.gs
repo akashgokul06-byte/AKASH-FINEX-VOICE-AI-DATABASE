@@ -70,6 +70,7 @@ function doGet(e) {
       case 'addGroceryHead': result = addGroceryNode_(p,'head'); break;
       case 'addGrocerySubhead': result = addGroceryNode_(p,'sub'); break;
       case 'addGrocerySubsubhead': result = addGroceryNode_(p,'subsub'); break;
+      case 'addGrocerySubsubsubhead': result = addGroceryNode_(p,'subsubsub'); break;
       case 'renameGroceryCategory': result = renameGroceryCategory_(p); break;
       case 'deleteGroceryCategory': result = deleteGroceryCategory_(p); break;
       case 'renameOtherCategory': result = renameOtherCategory_(p); break;
@@ -263,9 +264,9 @@ function collectRows_(years,months,want){
     if(want.grocery){
       const sh=ss.getSheetByName('EXPENSES_'+y);
       if(sh&&sh.getLastRow()>1){prepareExpenseSheet_(sh,'grocery');
-        sh.getRange(2,1,sh.getLastRow()-1,10).getValues().forEach(r=>{
+        sh.getRange(2,1,sh.getLastRow()-1,12).getValues().forEach(r=>{
           if(!(r[0] instanceof Date)||r[0].getFullYear()!==y||!mset[r[0].getMonth()+1])return;
-          out.push({date:iso_(r[0]),type:'grocery',category:String(r[1]||'GROCERY'),subcategory:String(r[8]||''),subsubcategory:String(r[9]||''),details:[r[2],r[4]].map(v=>String(v||'').trim()).filter(Boolean).join(' · '),item:String(r[2]||''),notes:String(r[4]||''),quantity:0,amount:Number(r[3])||0});
+          out.push({date:iso_(r[0]),type:'grocery',category:String(r[1]||'GROCERY'),subcategory:String(r[8]||''),subsubcategory:String(r[9]||''),subsubsubcategory:String(r[11]||''),details:[r[2],r[4]].map(v=>String(v||'').trim()).filter(Boolean).join(' · '),item:String(r[2]||''),notes:String(r[4]||''),quantity:0,amount:Number(r[3])||0});
         });}
     }
     if(want.other){
@@ -292,7 +293,7 @@ function milkMonthly_(rows){
   return out;
 }
 function pdfRow_(r){
-  const cat=[r.category,r.subcategory,r.subsubcategory].filter(Boolean).join(' / ');
+  const cat=[r.category,r.subcategory,r.subsubcategory,r.subsubsubcategory].filter(Boolean).join(' / ');
   if(r.type==='milk'&&r.monthly)return [r.date,'Milk','Month total · '+r.days+' day'+(r.days===1?'':'s'),r.quantity.toFixed(2)+' L','₹'+(r.quantity?r.amount/r.quantity:0).toFixed(2)+'/L',r.amount];
   if(r.type==='milk')return [r.date,'Milk','Milk purchase',r.quantity.toFixed(2)+' L','₹'+(r.quantity?r.amount/r.quantity:0).toFixed(2)+'/L',r.amount];
   return [r.date,AFV_TYPE_NAME_[r.type]+' · '+cat,r.details,'','',r.amount];
@@ -593,34 +594,35 @@ function expenseYearSheet_(year) {
   prepareExpenseSheet_(sh,'grocery');
   return sh;
 }
-function groceryDesc_(head,sub,subsub,item){return [head,sub,subsub,item].map(x=>String(x||'').trim()).filter(Boolean).join(' · ');}
-function grocerySubLabel_(sub,subsub){return [sub,subsub].map(x=>String(x||'').trim()).filter(Boolean).join(' / ');}
+function groceryDesc_(head,sub,subsub,item,sss){return [head,sub,subsub,sss,item].map(x=>String(x||'').trim()).filter(Boolean).join(' · ');}
+function grocerySubLabel_(sub,subsub,sss){return [sub,subsub,sss].map(x=>String(x||'').trim()).filter(Boolean).join(' / ');}
 function saveExpense_(p) {
-  const date=dateFromISO_(p.date), category=String(p.category||'').trim(), sub=String(p.subcategory||'').trim(), subsub=String(p.subsubcategory||'').trim(), item=String(p.item||'').trim();
+  const date=dateFromISO_(p.date), category=String(p.category||'').trim(), sub=String(p.subcategory||'').trim(), subsub=String(p.subsubcategory||'').trim(), sss=String(p.subsubsubcategory||'').trim(), item=String(p.item||'').trim();
   const amount=Number(p.amount), notes=String(p.notes||'').trim();
   if(!category||category.length>50) throw new Error('Choose a grocery head (maximum 50 characters).');
-  if(sub.length>60||subsub.length>60) throw new Error('Sub-head names can be at most 60 characters.');
+  if(sub.length>60||subsub.length>60||sss.length>60) throw new Error('Sub-head names can be at most 60 characters.');
   if(subsub&&!sub) throw new Error('Choose a sub-head before a sub-sub-head.');
+  if(sss&&!subsub) throw new Error('Choose a sub-sub-head before a sub-sub-sub-head.');
   if(item.length>100) throw new Error('The item / description can be at most 100 characters.');
   if(!(amount>0)||amount>10000000) throw new Error('Enter a valid expense amount.');
   const mode0=modeOf_(p.paymentMode,PAY_MODES_),rm=resolveMode_(mode0,splitOf_(p,r2_(amount)),r2_(amount)),mode=rm.mode;
   return withLock_(25000,()=>{
-    const path=ensureGroceryPath_(category,sub,subsub);
+    const path=ensureGroceryPath_(category,sub,subsub,sss);
     const sh=expenseYearSheet_(date.getFullYear()),created=new Date(),value=r2_(amount),id='GROCERY-'+Utilities.getUuid();
-    sh.appendRow([date,path.head,item,value,notes,created,id,mode,path.sub,path.subsub,rm.cell]);
+    sh.appendRow([date,path.head,item,value,notes,created,id,mode,path.sub,path.subsub,rm.cell,path.subsubsub]);
     // Only a genuine credit purchase creates a due. Cash, UPI and "not specified" never do.
-    if(mode==='CREDIT')createDue_('GROCERY',date,groceryDesc_(path.head,path.sub,path.subsub,item),value,id,path.head,grocerySubLabel_(path.sub,path.subsub));
-    return {ok:true,message:mode==='CREDIT'?'Expense saved as a credit purchase — pending due created.':'Expense saved.',date:iso_(date),category:path.head,subcategory:path.sub,subsubcategory:path.subsub,item:item,amount:value,paymentMode:mode,paymentSplit:rm.cell?parseSplit_(rm.cell):null,expenseId:id};
+    if(mode==='CREDIT')createDue_('GROCERY',date,groceryDesc_(path.head,path.sub,path.subsub,item,path.subsubsub),value,id,path.head,grocerySubLabel_(path.sub,path.subsub,path.subsubsub));
+    return {ok:true,message:mode==='CREDIT'?'Expense saved as a credit purchase — pending due created.':'Expense saved.',date:iso_(date),category:path.head,subcategory:path.sub,subsubcategory:path.subsub,subsubsubcategory:path.subsubsub,item:item,amount:value,paymentMode:mode,paymentSplit:rm.cell?parseSplit_(rm.cell):null,expenseId:id};
   });
 }
 function getExpenses_(year,month) {
   validatePeriod_(year,month);const sh=ss_().getSheetByName('EXPENSES_'+year);
   if(!sh||sh.getLastRow()<2)return {ok:true,year:year,month:month,entries:[],totalExpense:0,entryCount:0};
   prepareExpenseSheet_(sh,'grocery');
-  const rows=sh.getRange(2,1,sh.getLastRow()-1,11).getValues(),dues=dueMap_();
+  const rows=sh.getRange(2,1,sh.getLastRow()-1,12).getValues(),dues=dueMap_();
   const entries=rows.map((r,i)=>({r:r,rowIndex:i+2})).filter(x=>x.r[0] instanceof Date&&x.r[0].getFullYear()===year&&x.r[0].getMonth()+1===month)
     .map(x=>{const mode=String(x.r[7]||'').toUpperCase(),d=mode==='CREDIT'?dues[String(x.r[6])]:null;
-      return {date:iso_(x.r[0]),category:String(x.r[1]),subcategory:String(x.r[8]||''),subsubcategory:String(x.r[9]||''),item:String(x.r[2]||''),amount:Number(x.r[3])||0,notes:String(x.r[4]||''),rowIndex:x.rowIndex,expenseId:String(x.r[6]||''),paymentMode:mode,paymentSplit:mode==='SPLIT'?parseSplit_(x.r[10]):null,
+      return {date:iso_(x.r[0]),category:String(x.r[1]),subcategory:String(x.r[8]||''),subsubcategory:String(x.r[9]||''),subsubsubcategory:String(x.r[11]||''),item:String(x.r[2]||''),amount:Number(x.r[3])||0,notes:String(x.r[4]||''),rowIndex:x.rowIndex,expenseId:String(x.r[6]||''),paymentMode:mode,paymentSplit:mode==='SPLIT'?parseSplit_(x.r[10]):null,
         dueStatus:d?d.status:'',dueBalance:d?d.balance:0,duePaid:d?d.paid:0};})
     .sort((a,b)=>b.date.localeCompare(a.date));
   return {ok:true,year:year,month:month,entries:entries,totalExpense:entries.reduce((s,x)=>s+x.amount,0),entryCount:entries.length};
@@ -830,6 +832,10 @@ function prepareExpenseSheet_(sh,type){
   }
   if(sh.getMaxColumns()<11)sh.insertColumnsAfter(sh.getMaxColumns(),11-sh.getMaxColumns());
   if(String(sh.getRange(1,11).getDisplayValue()||'')!=='Payment Split')ensureHeaders_(sh,11,['Payment Split']);
+  if(type==='grocery'){ // v97: Sub-sub-sub-category (4th level, e.g. Groceries › Provisions › Shop name › Balaji Anna Shop) lives in column L
+    if(sh.getMaxColumns()<12)sh.insertColumnsAfter(sh.getMaxColumns(),12-sh.getMaxColumns());
+    if(String(sh.getRange(1,12).getDisplayValue()||'')!=='Sub-sub-sub-category')ensureHeaders_(sh,12,['Sub-sub-sub-category']);
+  }
   const c=exCols_(type),n=sh.getLastRow();
   const h=sh.getRange(1,c.id,1,2).getDisplayValues()[0],needHdr=h[0]!=='Expense ID'||h[1]!=='Payment Mode';
   if(type==='other'&&String(sh.getRange(1,8).getValue()||'')==='')ensureHeaders_(sh,8,['Sub-subcategory']);
@@ -1508,13 +1514,15 @@ function updateLedgerRow_(type,p){
     if(paid>0.004&&value<paid-0.004)throw new Error('The amount cannot be lower than the ₹'+paid.toFixed(2)+' already paid against this credit purchase.');
     let desc,head,sub;
     if(type==='grocery'){
-      const gsub=String(p.subcategory||'').trim(),gss=String(p.subsubcategory||'').trim();
+      const gsub=String(p.subcategory||'').trim(),gss=String(p.subsubcategory||'').trim(),gs3=String(p.subsubsubcategory||'').trim();
       if(!String(p.category||'').trim())throw new Error('Choose a grocery head.');
       if(gss&&!gsub)throw new Error('Choose a sub-head before a sub-sub-head.');
-      const gp=ensureGroceryPath_(String(p.category).trim(),gsub,gss);
+      if(gs3&&!gss)throw new Error('Choose a sub-sub-head before a sub-sub-sub-head.');
+      const gp=ensureGroceryPath_(String(p.category).trim(),gsub,gss,gs3);
       s.getRange(row,1,1,5).setValues([[date,gp.head,String(p.item||'').trim(),value,p.notes||'']]);
       s.getRange(row,9,1,2).setValues([[gp.sub,gp.subsub]]);
-      desc=groceryDesc_(gp.head,gp.sub,gp.subsub,p.item);head=gp.head;sub=grocerySubLabel_(gp.sub,gp.subsub);
+      s.getRange(row,12).setValue(gp.subsubsub);
+      desc=groceryDesc_(gp.head,gp.sub,gp.subsub,p.item,gp.subsubsub);head=gp.head;sub=grocerySubLabel_(gp.sub,gp.subsub,gp.subsubsub);
     }else{
       s.getRange(row,1,1,8).setValues([[date,p.head,p.subhead,p.description,value,s.getRange(row,6).getValue(),Utilities.formatDate(date,Session.getScriptTimeZone(),'yyyy-MM'),p.subsubhead||'']]);
       desc=[p.head,p.subhead,p.subsubhead,p.description].filter(Boolean).join(' · ');head=String(p.head||'');sub=[p.subhead,p.subsubhead].filter(Boolean).join(' / ');
@@ -1585,12 +1593,12 @@ function applyCleanStructure_(p){
     if(!migrate){SpreadsheetApp.flush();return report;}
     const note=(a,b)=>{const k=a+' → '+b;report.moves[k]=(report.moves[k]||0)+1;};
     // Grocery ledger: B head, I sub, J subsub, C item, notes — only moves into the Groceries tree
-    groceryLedgerSheets_().forEach(sh=>{prepareExpenseSheet_(sh,'grocery');const n=sh.getLastRow()-1,rng=sh.getRange(2,1,n,10),vals=rng.getValues(),ch=[];
+    groceryLedgerSheets_().forEach(sh=>{prepareExpenseSheet_(sh,'grocery');const n=sh.getLastRow()-1,rng=sh.getRange(2,1,n,12),vals=rng.getValues(),ch=[];
       vals.forEach((r,i)=>{const t=cleanTarget_(r[1],r[8],r[9],r[2]);
         if(!t||t[0]!=='Groceries'){report.left++;return;}
-        const sub=t[1]||'Provisions';if(nameKey_(r[1])===nameKey_('Groceries')&&nameKey_(r[8])===nameKey_(sub)&&!r[9])return;
-        note([r[1],r[8]].filter(Boolean).join(' › '),'Groceries › '+sub);r[1]='Groceries';r[8]=sub;r[9]='';ch.push(i);report.moved++;});
-      if(!dry&&ch.length){rng.setValues(vals);ch.forEach(i=>{const r=vals[i];if(String(r[7]).toUpperCase()==='CREDIT')updateDueForRow_('grocery',sh,i+2,r[0],groceryDesc_(r[1],r[8],r[9],r[2]),Number(r[3])||0,String(r[1]),grocerySubLabel_(r[8],r[9]));});}});
+        const sub=t[1]||'Provisions';if(nameKey_(r[1])===nameKey_('Groceries')&&nameKey_(r[8])===nameKey_(sub))return; // v97: already filed correctly — keep its Shop name / Sub-sub-sub-head
+        note([r[1],r[8]].filter(Boolean).join(' › '),'Groceries › '+sub);r[1]='Groceries';r[8]=sub;r[9]='';r[11]='';ch.push(i);report.moved++;});
+      if(!dry&&ch.length){rng.setValues(vals);ch.forEach(i=>{const r=vals[i];if(String(r[7]).toUpperCase()==='CREDIT')updateDueForRow_('grocery',sh,i+2,r[0],groceryDesc_(r[1],r[8],r[9],r[2],r[11]),Number(r[3])||0,String(r[1]),grocerySubLabel_(r[8],r[9],r[11]));});}});
     // Other ledger: B head, C sub, H subsub. Salary and Bills & Recharges are left for the category editor because recurring items and advances point at them.
     otherLedgerSheets_().forEach(sh=>{const n=sh.getLastRow()-1,w=Math.max(8,sh.getLastColumn()),rng=sh.getRange(2,1,n,w),vals=rng.getValues();let ch=false;
       vals.forEach(r=>{const t=cleanTarget_(r[1],r[2],r[7],r[3]);
@@ -1624,30 +1632,39 @@ function grocerySetupSheet_(){
     groceryLedgerSheets_().forEach(x=>x.getRange(2,2,x.getLastRow()-1,1).getValues().forEach(r=>add(r[0])));
     sh.getRange(2,1,rows.length,4).setValues(rows);
   }
+  // v97: 5th column holds the Sub-sub-sub-head (Created At stays in column D so older data is untouched)
+  if(sh.getMaxColumns()<5)sh.insertColumnsAfter(sh.getMaxColumns(),5-sh.getMaxColumns());
+  if(String(sh.getRange(1,5).getDisplayValue()||'')!=='Sub-sub-subhead')ensureHeaders_(sh,5,['Sub-sub-subhead']);
   return sh;
 }
 function getGrocerySetup_(){
-  const sh=grocerySetupSheet_(),last=sh.getLastRow(),rows=last>1?sh.getRange(2,1,last-1,3).getDisplayValues():[],map={};
-  rows.forEach(r=>{const h=String(r[0]||'').trim(),s1=String(r[1]||'').trim(),s2=String(r[2]||'').trim();if(!h)return;
-    if(!map[h])map[h]={};if(s1&&!map[h][s1])map[h][s1]=[];if(s1&&s2&&!map[h][s1].includes(s2))map[h][s1].push(s2);});
-  return {ok:true,heads:cleanOrderSort_(Object.keys(map).map(name=>({name:name,subheads:Object.keys(map[name]).map(sub=>({name:sub,subsubheads:map[name][sub].sort()}))})),CLEAN_GROCERY_)};
+  const sh=grocerySetupSheet_(),last=sh.getLastRow(),rows=last>1?sh.getRange(2,1,last-1,5).getDisplayValues():[],map={},m4={};
+  rows.forEach(r=>{const h=String(r[0]||'').trim(),s1=String(r[1]||'').trim(),s2=String(r[2]||'').trim(),s3=String(r[4]||'').trim();if(!h)return;
+    if(!map[h]){map[h]={};m4[h]={};}if(s1&&!map[h][s1]){map[h][s1]=[];m4[h][s1]={};}
+    if(s1&&s2&&!map[h][s1].includes(s2))map[h][s1].push(s2);
+    if(s1&&s2&&s3){const b=m4[h][s1];if(!b[s2])b[s2]=[];if(!b[s2].includes(s3))b[s2].push(s3);}});
+  return {ok:true,heads:cleanOrderSort_(Object.keys(map).map(name=>({name:name,subheads:Object.keys(map[name]).map(sub=>{const ss=map[name][sub].sort(),m=m4[name][sub],o={};ss.forEach(z=>{if(m[z])o[z]=m[z].slice().sort();});return {name:sub,subsubheads:ss,subsubsubheads:o};})})),CLEAN_GROCERY_)};
 }
 /** Returns the canonical (existing) spelling of a head/sub/sub-sub, creating whichever part is missing. */
-function ensureGroceryPath_(head,sub,subsub){
+function ensureGroceryPath_(head,sub,subsub,sss){
   const sh=grocerySetupSheet_();let setup=getGrocerySetup_();
   let h=setup.heads.find(x=>nameKey_(x.name)===nameKey_(head));
   if(!h){sh.appendRow([head,'','',new Date()]);h={name:head,subheads:[]};}
   let sb=null;
   if(sub){
     sb=h.subheads.find(x=>nameKey_(x.name)===nameKey_(sub));
-    if(!sb){sh.appendRow([h.name,sub,'',new Date()]);sb={name:sub,subsubheads:[]};}
+    if(!sb){sh.appendRow([h.name,sub,'',new Date()]);sb={name:sub,subsubheads:[],subsubsubheads:{}};}
   }
-  let ss='';
+  let ss='',s3='';
   if(sb&&subsub){
     const f=sb.subsubheads.find(x=>nameKey_(x)===nameKey_(subsub));
     if(f)ss=f;else{sh.appendRow([h.name,sb.name,subsub,new Date()]);ss=subsub;}
+    if(sss){
+      const g=((sb.subsubsubheads||{})[ss]||[]).find(x=>nameKey_(x)===nameKey_(sss));
+      if(g)s3=g;else{sh.appendRow([h.name,sb.name,ss,new Date(),sss]);s3=sss;}
+    }
   }
-  return {head:h.name,sub:sb?sb.name:'',subsub:ss};
+  return {head:h.name,sub:sb?sb.name:'',subsub:ss,subsubsub:s3};
 }
 function addGroceryNode_(p,level){
   const name=String(p.name||'').trim(),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),max=level==='head'?50:60;
@@ -1664,31 +1681,37 @@ function addGroceryNode_(p,level){
       sh.appendRow([h.name,name,'',new Date()]);return {ok:true,message:'Sub-head added.',head:h.name,name:name};
     }
     const sb=h.subheads.find(x=>nameKey_(x.name)===nameKey_(sub));if(!sb)throw new Error('Choose a sub-head first.');
+    if(level==='subsubsub'){
+      const ssName=String(p.subsubhead||'').trim(),ss=sb.subsubheads.find(x=>nameKey_(x)===nameKey_(ssName));if(!ss)throw new Error('Choose a sub-sub-head first.');
+      if(((sb.subsubsubheads||{})[ss]||[]).some(x=>nameKey_(x)===nameKey_(name)))throw new Error('That sub-sub-sub-head already exists under '+ss+'.');
+      sh.appendRow([h.name,sb.name,ss,new Date(),name]);return {ok:true,message:'Sub-sub-sub-head added.',head:h.name,subhead:sb.name,subsubhead:ss,name:name};
+    }
     if(sb.subsubheads.some(x=>nameKey_(x)===nameKey_(name)))throw new Error('That sub-sub-head already exists under '+sb.name+'.');
     sh.appendRow([h.name,sb.name,name,new Date()]);return {ok:true,message:'Sub-sub-head added.',head:h.name,subhead:sb.name,name:name};
   });
 }
-function groceryUseCount_(head,sub,subsub){
+function groceryUseCount_(head,sub,subsub,sss){
   let n=0;
   groceryLedgerSheets_().forEach(sh=>{
     prepareExpenseSheet_(sh,'grocery');
-    sh.getRange(2,1,sh.getLastRow()-1,10).getValues().forEach(r=>{
+    sh.getRange(2,1,sh.getLastRow()-1,12).getValues().forEach(r=>{
       if(nameKey_(r[1])!==nameKey_(head))return;
       if(sub&&nameKey_(r[8])!==nameKey_(sub))return;
       if(subsub&&nameKey_(r[9])!==nameKey_(subsub))return;
+      if(sss&&nameKey_(r[11])!==nameKey_(sss))return;
       n++;
     });
   });
   return n;
 }
 function renameGroceryCategory_(p){
-  const level=String(p.level||''),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim(),name=String(p.newName||'').trim();
-  if(['head','sub','subsub'].indexOf(level)<0)throw new Error('Unknown category level.');
+  const level=String(p.level||''),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim(),sss=String(p.subsubsubhead||'').trim(),name=String(p.newName||'').trim();
+  if(['head','sub','subsub','subsubsub'].indexOf(level)<0)throw new Error('Unknown category level.');
   if(!name||name.length>(level==='head'?50:60))throw new Error('Enter a name up to '+(level==='head'?50:60)+' characters.');
   return withLock_(30000,()=>{
     const setup=getGrocerySetup_(),h=setup.heads.find(x=>nameKey_(x.name)===nameKey_(head));
     if(!h)throw new Error('Grocery head not found. Refresh and try again.');
-    const s=grocerySetupSheet_(),last=s.getLastRow(),rng=s.getRange(2,1,Math.max(1,last-1),3),rows=last>1?rng.getValues():[];
+    const s=grocerySetupSheet_(),last=s.getLastRow(),rng=s.getRange(2,1,Math.max(1,last-1),5),rows=last>1?rng.getValues():[];
     if(level==='head'){
       if(setup.heads.some(x=>nameKey_(x.name)===nameKey_(name)&&nameKey_(x.name)!==nameKey_(head)))throw new Error('Another grocery head already uses that name.');
       rows.forEach(r=>{if(nameKey_(r[0])===nameKey_(head))r[0]=name;});
@@ -1697,53 +1720,64 @@ function renameGroceryCategory_(p){
       if(level==='sub'){
         if(h.subheads.some(x=>nameKey_(x.name)===nameKey_(name)&&nameKey_(x.name)!==nameKey_(sub)))throw new Error('That sub-head already exists under '+h.name+'.');
         rows.forEach(r=>{if(nameKey_(r[0])===nameKey_(head)&&nameKey_(r[1])===nameKey_(sub))r[1]=name;});
-      }else{
+      }else if(level==='subsub'){
         if(!sb.subsubheads.some(x=>nameKey_(x)===nameKey_(subsub)))throw new Error('Sub-sub-head not found. Refresh and try again.');
         if(sb.subsubheads.some(x=>nameKey_(x)===nameKey_(name)&&nameKey_(x)!==nameKey_(subsub)))throw new Error('That sub-sub-head already exists under '+sb.name+'.');
         rows.forEach(r=>{if(nameKey_(r[0])===nameKey_(head)&&nameKey_(r[1])===nameKey_(sub)&&nameKey_(r[2])===nameKey_(subsub))r[2]=name;});
+      }else{
+        const ss=sb.subsubheads.find(x=>nameKey_(x)===nameKey_(subsub));if(!ss)throw new Error('Sub-sub-head not found. Refresh and try again.');
+        const list=(sb.subsubsubheads||{})[ss]||[];
+        if(!list.some(x=>nameKey_(x)===nameKey_(sss)))throw new Error('Sub-sub-sub-head not found. Refresh and try again.');
+        if(list.some(x=>nameKey_(x)===nameKey_(name)&&nameKey_(x)!==nameKey_(sss)))throw new Error('That sub-sub-sub-head already exists under '+ss+'.');
+        rows.forEach(r=>{if(nameKey_(r[0])===nameKey_(head)&&nameKey_(r[1])===nameKey_(sub)&&nameKey_(r[2])===nameKey_(subsub)&&nameKey_(r[4])===nameKey_(sss))r[4]=name;});
       }
     }
     if(rows.length)rng.setValues(rows);
     // cascade to every saved grocery expense; credit dues keep their wording in step
     groceryLedgerSheets_().forEach(sh=>{
       prepareExpenseSheet_(sh,'grocery');
-      const n=sh.getLastRow()-1,vals=sh.getRange(2,1,n,10).getValues(),changed=[];
+      const n=sh.getLastRow()-1,vals=sh.getRange(2,1,n,12).getValues(),changed=[];
       vals.forEach((r,i)=>{
         if(nameKey_(r[1])!==nameKey_(head))return;
         if(level==='head'){r[1]=name;changed.push(i);return;}
         if(nameKey_(r[8])!==nameKey_(sub))return;
         if(level==='sub'){r[8]=name;changed.push(i);return;}
-        if(nameKey_(r[9])===nameKey_(subsub)){r[9]=name;changed.push(i);}
+        if(nameKey_(r[9])!==nameKey_(subsub))return;
+        if(level==='subsub'){r[9]=name;changed.push(i);return;}
+        if(nameKey_(r[11])===nameKey_(sss)){r[11]=name;changed.push(i);}
       });
       if(!changed.length)return;
-      sh.getRange(2,1,n,10).setValues(vals);
-      changed.forEach(i=>{const r=vals[i];if(String(r[7]).toUpperCase()==='CREDIT')updateDueForRow_('grocery',sh,i+2,r[0],groceryDesc_(r[1],r[8],r[9],r[2]),Number(r[3])||0,String(r[1]),grocerySubLabel_(r[8],r[9]));});
+      sh.getRange(2,1,n,12).setValues(vals);
+      changed.forEach(i=>{const r=vals[i];if(String(r[7]).toUpperCase()==='CREDIT')updateDueForRow_('grocery',sh,i+2,r[0],groceryDesc_(r[1],r[8],r[9],r[2],r[11]),Number(r[3])||0,String(r[1]),grocerySubLabel_(r[8],r[9],r[11]));});
     });
     SpreadsheetApp.flush();
     return {ok:true,message:'Renamed to “'+name+'”. All saved grocery expenses were updated to match.'};
   });
 }
 function deleteGroceryCategory_(p){
-  const level=String(p.level||''),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim();
-  if(['head','sub','subsub'].indexOf(level)<0)throw new Error('Unknown category level.');
+  const level=String(p.level||''),head=String(p.head||'').trim(),sub=String(p.subhead||'').trim(),subsub=String(p.subsubhead||'').trim(),sss=String(p.subsubsubhead||'').trim();
+  if(['head','sub','subsub','subsubsub'].indexOf(level)<0)throw new Error('Unknown category level.');
   return withLock_(20000,()=>{
-    const used=groceryUseCount_(head,level==='head'?'':sub,level==='subsub'?subsub:'');
+    const used=groceryUseCount_(head,level==='head'?'':sub,(level==='subsub'||level==='subsubsub')?subsub:'',level==='subsubsub'?sss:'');
     if(used>0)throw new Error('This category is used by '+used+' saved grocery expense'+(used===1?'':'s')+'. Rename it instead, or edit those expenses first.');
     const s=grocerySetupSheet_(),last=s.getLastRow();if(last<2)throw new Error('Nothing to delete.');
-    const rows=s.getRange(2,1,last-1,3).getValues(),del=[];
+    const rows=s.getRange(2,1,last-1,5).getValues(),del=[];
     rows.forEach((r,i)=>{
       if(nameKey_(r[0])!==nameKey_(head))return;
       if(level==='head'){del.push(i+2);return;}
       if(nameKey_(r[1])!==nameKey_(sub))return;
       if(level==='sub'){del.push(i+2);return;}
-      if(nameKey_(r[2])===nameKey_(subsub))del.push(i+2);
+      if(nameKey_(r[2])!==nameKey_(subsub))return;
+      if(level==='subsub'){del.push(i+2);return;}
+      if(nameKey_(r[4])===nameKey_(sss))del.push(i+2);
     });
     if(!del.length)throw new Error('Category not found. Refresh and try again.');
     del.sort((a,b)=>b-a).forEach(r=>s.deleteRow(r));
-    if(level!=='head'){ // keep the parent alive when its last child was removed
-      const after=getGrocerySetup_(),hh=after.heads.find(x=>nameKey_(x.name)===nameKey_(head));
+    if(level!=='head'){ // keep every parent alive when its last child was removed
+      const after=getGrocerySetup_(),hh=after.heads.find(x=>nameKey_(x.name)===nameKey_(head)),sbb=hh&&hh.subheads.find(x=>nameKey_(x.name)===nameKey_(sub));
       if(!hh)s.appendRow([head,'','',new Date()]);
-      else if(level==='subsub'&&!hh.subheads.some(x=>nameKey_(x.name)===nameKey_(sub)))s.appendRow([head,sub,'',new Date()]);
+      if(level!=='sub'&&!sbb)s.appendRow([head,sub,'',new Date()]);
+      if(level==='subsubsub'&&!(sbb&&sbb.subsubheads.some(x=>nameKey_(x)===nameKey_(subsub))))s.appendRow([head,sub,subsub,new Date()]);
     }
     SpreadsheetApp.flush();
     return {ok:true,message:'Category deleted.'};

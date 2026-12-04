@@ -1,3 +1,13 @@
+## v97 — 4th level for Grocery: Sub-sub-sub-head
+- Grocery now has four levels: Head › Sub-head › Sub-sub-head › **Sub-sub-sub-head**, e.g. Groceries › Provisions › Shop name › Balaji Anna Shop.
+- Grocery tab → Manage grocery heads → NEW SUB-SUB-SUB-HEAD UNDER SELECTED SUB-SUB-HEAD. The 4th dropdown appears in the Grocery form, the voice-tab manual entry and the EDIT dialog only when the chosen sub-sub-head has items.
+- EDIT / RENAME / DELETE GROCERY HEADS shows the new tier; renaming updates every saved expense, and a shop that still has entries cannot be deleted.
+- Voice: say the last-level name (e.g. “Balaji Anna Shop 500 cash”).
+- Analytics list, CSV export (new Sub-sub-subcategory column) and PDF reports show the full path; Balaji is still picked up as the Shop in the Shop breakdown.
+- ARRANGE HEADS & SUB-HEADS no longer flattens entries already filed under Groceries › a clean sub-head (so Shop name / shop entries stay intact).
+- Google Sheets: GROCERY_SETUP gets column E (Sub-sub-subhead) and each EXPENSES_YYYY sheet gets column L (Sub-sub-sub-category) automatically. Old rows are untouched.
+- Apps Script: paste the new Code.gs and deploy a NEW VERSION.
+
 ## v96 — Arrange preview fits the screen
 - The preview box for ARRANGE HEADS & SUB-HEADS is now short (top changes only) and its APPLY / CANCEL buttons always stay visible.
 

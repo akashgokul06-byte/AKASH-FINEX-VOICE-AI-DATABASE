@@ -1218,3 +1218,7 @@ html.afv-saving body{cursor:progress}
 .afv-spin-sm{width:14px;height:14px;border:2px solid #c5ff2e;border-right-color:transparent;border-radius:50%;animation:afvSpin .7s linear infinite;flex:0 0 auto}
 .afv-busy-pill.is-ok .afv-spin-sm,.afv-busy-pill.is-bad .afv-spin-sm{display:none}
 @media (prefers-reduced-motion:reduce){.afv-topbar i,.afv-spin-sm,button.afv-busy::after{animation-duration:1.6s}}
+
+/* v96: long confirm lists scroll inside the box so the buttons stay visible */
+.afvd-details{max-height:34dvh;overflow-y:auto}
+.afvd-actions{position:sticky;bottom:-22px;padding-top:10px;background:linear-gradient(180deg,transparent,#101510 40%)}

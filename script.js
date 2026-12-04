@@ -1484,9 +1484,9 @@ $('applyCleanStructureBtn')?.addEventListener('click',async()=>{
  const b=$('applyCleanStructureBtn');b.disabled=true;
  try{
   const pv=await api({action:'applyCleanStructure',migrate:'1',dry:'1'});
-  const lines=Object.entries(pv.moves||{}).sort((a,c)=>c[1]-a[1]).map(([k,v])=>v+' × '+k),sk=Object.entries(pv.skipped||{}).map(([k,v])=>v+' '+k+' entries');
-  const msg='Adds the missing heads and sub-heads (Groceries, Household, Personal Care, Medical, Insurance, Vehicle, Bills & Recharges, Education, Travel, Entertainment, Pooja, Salary / Staff Pay) in that order. No entry is deleted. Old Grocery sub-heads such as Household › Rice Mil and Snacks are removed from the dropdown once they are empty.\n\n'+(pv.moved?'Saved entries to re-file ('+pv.moved+'):\n'+lines.join('\n'):'No saved entries need re-filing.')+(sk.length?' Left as they are (use EDIT / RENAME so recurring items follow): '+sk.join(', '):'');
-  const go=await afvConfirm('Arrange heads & sub-heads?',msg,'APPLY');
+  const mv=Object.entries(pv.moves||{}).sort((a,c)=>c[1]-a[1]),sk=Object.entries(pv.skipped||{}).reduce((n,[,v])=>n+v,0);
+  const details=mv.slice(0,5).map(([k,v])=>[k,String(v)]);if(mv.length>5)details.push(['AND MORE',(mv.length-5)+' other groups']);details.push(['TOTAL RE-FILED',String(pv.moved||0)+' entries']);if(sk)details.push(['LEFT AS THEY ARE',sk+' salary / bills entries']);
+  const go=await AFVDialog.show({kind:'confirm',icon:'warn',eyebrow:'CONFIRM ACTION',title:'Arrange heads & sub-heads?',message:'Adds your clean heads and sub-heads, re-files the old entries below and removes emptied old grocery sub-heads. No entry is deleted.',details,cancelValue:false,actions:[{label:'CANCEL',value:false,variant:'ghost'},{label:'APPLY',value:true,variant:'primary'}]}).result;
   if(!go)return;
   const r=await api({action:'applyCleanStructure',migrate:'1',dry:'0'});
   await Promise.all([loadOtherHeads(),loadGroceryHeads()]);if(typeof loadOtherExpenses==='function')loadOtherExpenses();if(typeof loadGrocery==='function')loadGrocery();afvAnalyticsLoaded=false;

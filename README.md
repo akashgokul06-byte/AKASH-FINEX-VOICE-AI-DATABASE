@@ -1,3 +1,6 @@
+## v96 — Arrange preview fits the screen
+- The preview box for ARRANGE HEADS & SUB-HEADS is now short (top changes only) and its APPLY / CANCEL buttons always stay visible.
+
 ## v95 — Arrange button now refreshes the lists
 - After ARRANGE HEADS & SUB-HEADS is applied, the app now clears its saved copy of the head lists and entries, so the Grocery and Other dropdowns show the new structure straight away (before, the old cached lists kept showing).
 

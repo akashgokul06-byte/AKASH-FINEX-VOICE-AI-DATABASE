@@ -54,6 +54,7 @@ function doGet(e) {
       case 'markPaid': result = recordPayments_(p); break;
       case 'recordPayments': result = recordPayments_(p); break;
       case 'paymentReport': result = paymentReport_(Number(p.year),Number(p.month)); break;
+      case 'paidDues': result = paidDues_(Number(p.year),Number(p.month)||0); break;
       case 'verifyPayments': result = verifyPayments_(); break;
       case 'saveRecurring': result = saveRecurring_(p); break;
       case 'changeRecurringAmount': result = changeRecurringAmount_(p); break;
@@ -1006,6 +1007,30 @@ function verifyPayments_(){
   });
   tx.forEach(x=>{if(!dueIds[x.dueId])problems.push('Orphan payment '+x.txnId+' (due '+x.dueId+' missing).');if(seen[x.requestKey])problems.push('Duplicate request key '+x.requestKey);seen[x.requestKey]=1;});
   return {ok:true,dues:n>1?n-1:0,transactions:tx.length,problems:problems,message:problems.length?problems.length+' problem(s) found.':'All payments are consistent.'};
+}
+/** v100: CASH-BASIS rows for analytics. Everything settled through the Payment Centre (milk bills, recurring salary / set-top box,
+ *  credit grocery / other purchases such as an EB bill) counts in the month it was PAID, under its own description
+ *  (e.g. "Milk bill · November 2026", "Oct Nov EB bill"). month 0 = whole year. */
+function paidDues_(y,m){
+  if(!(y>=2000&&y<=2100)||!(m>=0&&m<=12))throw new Error('Choose a valid month and year.');
+  const tx=allTxns_().filter(x=>x.paymentDate&&Number(x.paymentDate.slice(0,4))===y&&(m===0||Number(x.paymentDate.slice(5,7))===m));
+  const sheets={},look=(type,year,id)=>{
+    const kind=type==='GROCERY'?'grocery':'other',k=kind+year;
+    if(!sheets[k]){const sh=ss_().getSheetByName((kind==='grocery'?'EXPENSES_':'OTHER_EXPENSES_')+year);
+      if(sh&&sh.getLastRow()>1){prepareExpenseSheet_(sh,kind);const c=exCols_(kind);sheets[k]={c:c,rows:sh.getRange(2,1,sh.getLastRow()-1,12).getValues()};}else sheets[k]={c:exCols_(kind),rows:[]};}
+    const S=sheets[k];return S.rows.find(r=>String(r[S.c.id-1])===String(id))||null;
+  };
+  const entries=[];
+  tx.forEach(x=>{
+    const type=String(x.type).toUpperCase(),base={date:x.paymentDate,amount:x.amount,mode:x.mode,type:type,dueId:x.dueId};
+    if(type==='MILK'){entries.push(Object.assign(base,{category:'MILK',subcategory:'',subsubcategory:'',subsubsubcategory:'',details:x.description||'Milk bill'}));return;}
+    if(type==='RECURRING'){const sp=String(x.sub||'').split(' / ');entries.push(Object.assign(base,{category:x.head||'Recurring',subcategory:sp[0]||'',subsubcategory:sp.slice(1).join(' / '),subsubsubcategory:'',details:x.description}));return;}
+    const yr=x.expenseDate?Number(x.expenseDate.slice(0,4)):y,r=(type==='GROCERY'||type==='OTHER')?look(type,yr,x.expenseId):null;
+    if(r&&type==='GROCERY'){entries.push(Object.assign(base,{category:String(r[1]),subcategory:String(r[8]||''),subsubcategory:String(r[9]||''),subsubsubcategory:String(r[11]||''),details:[String(r[2]||''),String(r[4]||'')].filter(Boolean).join(' · ')||x.description}));return;}
+    if(r&&type==='OTHER'){entries.push(Object.assign(base,{category:String(r[1]),subcategory:String(r[2]||''),subsubcategory:String(r[7]||''),subsubsubcategory:String(r[11]||''),details:String(r[3]||'')||x.description}));return;}
+    const sp=String(x.sub||'').split(' / ');entries.push(Object.assign(base,{category:x.head||type,subcategory:sp[0]||'',subsubcategory:sp.slice(1).join(' / '),subsubsubcategory:'',details:x.description}));
+  });
+  return {ok:true,year:y,month:m,entries:entries,total:r2_(entries.reduce((t,x)=>t+x.amount,0))};
 }
 /** Payment-mode report. Expenses use the expense date; payments against dues use the actual payment date. month 0 = whole year. */
 function paymentReport_(y,m){

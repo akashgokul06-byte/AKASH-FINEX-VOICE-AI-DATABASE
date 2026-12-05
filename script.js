@@ -1355,8 +1355,9 @@ function renderPaymentTools(recurring,advances){
    +'<div class="rec-panel" data-panel="edit"'+(open==='edit'?'':' hidden')+'>'
    +'<form class="recurring-settings-form rec-form" data-recurring-id="'+id+'"><label>DUE DAY<input name="day" type="number" min="1" max="31" value="'+Number(x.day)+'"></label>'
    +'<label>PAYS FOR<select name="paysFor">'+opt('SAME','Same month',x.paysFor)+opt('PREVIOUS','Previous month (salary, like milk)',x.paysFor)+'</select></label>'
+   +'<label>START DATE<input name="startDate" type="date" value="'+(x.startDate||'')+'"></label>'
    +'<label>PAYMENT MODE<select name="paymentMode">'+opt('','Ask every time',x.payMode)+opt('CASH','Cash',x.payMode)+opt('UPI','UPI',x.payMode)+'</select></label>'
-   +'<button class="outline-btn" type="submit">SAVE SETTINGS</button></form>'
+   +'<button class="outline-btn" type="submit">SAVE SETTINGS</button><button class="outline-btn rec-delete" type="button" data-delete-recurring="'+id+'" data-name="'+escapeHtml(x.name)+'" style="color:#a4261a;border-color:#e6b8b3">DELETE ENTRY</button></form>'
    +'<form class="recurring-change-form rec-form" data-recurring-id="'+id+'"><label>NEW MONTHLY AMOUNT<input name="amount" type="number" min="0.01" step="0.01" required placeholder="₹"></label><label>EFFECTIVE FROM<input name="effectiveDate" type="date" required></label><button class="outline-btn" type="submit">CHANGE AMOUNT</button></form></div>'
    +'<div class="rec-panel rec-history" data-panel="history"'+(open==='history'?'':' hidden')+'><h5>AMOUNT CHANGE HISTORY</h5>'+(hist.map(h=>'<p><b>'+afvMoney(h.amount)+'</b> from '+formatDate(h.effectiveDate)+(h.note?' <small>· '+escapeHtml(h.note)+'</small>':'')+'</p>').join('')||'<p>No changes recorded.</p>')+'</div></div>';
  }).join('')||'No recurring templates yet.';
@@ -1378,6 +1379,9 @@ $('recurringList')?.addEventListener('click',e=>{
  item.querySelectorAll('.rec-panel').forEach(p=>{p.hidden=true});
  if(!wasOpen){pb.setAttribute('aria-expanded','true');const p=item.querySelector('.rec-panel[data-panel="'+want+'"]');if(p)p.hidden=false}
 });
+$('recurringList')?.addEventListener('click',async e=>{const d=e.target.closest('[data-delete-recurring]');if(!d)return;
+ const c=await afvChoice('Delete '+d.dataset.name+'?','This removes the recurring item and all its unpaid pending entries. If any payment was already made against it, it cannot be deleted — use STOP instead.',[{label:'DELETE',value:'go',cls:'primary-btn'},{label:'CANCEL',value:null,cls:'afv-edit-cancel'}]);
+ if(!c)return;d.disabled=true;try{const r=await api({action:'deleteRecurring',id:d.dataset.deleteRecurring});showAFVToast(r.message);await loadRecurringTab();if(!$('paymentsPanel')?.hidden)loadPayments()}catch(x){d.disabled=false;showAFVToast(x.message,true)}});
 $('recurringList')?.addEventListener('click',async e=>{const b=e.target.closest('[data-toggle-recurring]');if(!b)return;
  let skip='0';
  if(b.dataset.active==='1'){

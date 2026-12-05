@@ -63,6 +63,7 @@ function doGet(e) {
       case 'updateAdvance': result = updateAdvance_(p); break;
       case 'toggleRecurring': result = toggleRecurring_(p); break;
       case 'updateRecurring': result = updateRecurring_(p); break;
+      case 'deleteRecurring': result = deleteRecurring_(p); break;
       case 'updateRecurringDue': result = updateRecurringDue_(p); break;
       case 'skipRecurringDue': result = skipRecurringDue_(p); break;
       case 'removeDue': result = removeDue_(p); break;
@@ -1376,8 +1377,50 @@ function updateRecurring_(p){
     if(p.day!==undefined&&p.day!==''){if(!(day>=1&&day<=31))throw new Error('Due day must be between 1 and 31.');s.getRange(row,4).setValue(day);}
     if(p.paymentMode!==undefined)s.getRange(row,13).setValue(mode);
     if(pf==='SAME'||pf==='PREVIOUS'||pf==='')s.getRange(row,14).setValue(pf);
+    let note='';
+    if(p.startDate!==undefined&&String(p.startDate)!==''){
+      const start=dateFromISO_(p.startDate);if(isNaN(start))throw new Error('Enter a valid start date.');
+      const old=s.getRange(row,5).getValue();
+      if(!(old instanceof Date)||iso_(old)!==iso_(start)){
+        s.getRange(row,5).setValue(start);
+        // keep the "Initial amount" history line in step with the start date
+        const H=recurringHistorySheet_(),hn=H.getLastRow();
+        if(hn>1)H.getRange(2,1,hn-1,5).getValues().some((h,k)=>{if(String(h[0])===id&&String(h[4])==='Initial amount'){H.getRange(k+2,2).setValue(start);return true;}return false;});
+        HIST_ROWS_=null;
+        // entries that now fall before the start month: unpaid ones are removed from pending (skipped); paid ones are left alone
+        const L=paymentSheet_(),ln=L.getLastRow(),startKey=mk_(start.getFullYear(),start.getMonth()+1);let sk=0;
+        if(ln>1)L.getRange(2,1,ln-1,10).getValues().forEach((r,k)=>{
+          const m=String(r[8]||'').match(/^REC-(.*)-(\d{4}-\d{2})$/);
+          if(!m||m[1]!==id||m[2]>=startKey||(Number(r[5])||0)>0||(Number(r[4])||0)<=0||String(r[3]).indexOf('advance deduction')>=0)return;
+          L.getRange(k+2,4).setValue(String(r[3])+' · SKIPPED');L.getRange(k+2,5).setValue(0);L.getRange(k+2,7).setValue('SKIPPED');sk++;
+        });
+        const made=generateRecurring_();
+        note=' Start date changed.'+(made?' '+made+' entr'+(made===1?'y':'ies')+' generated.':'')+(sk?' '+sk+' unpaid entr'+(sk===1?'y':'ies')+' before the new start removed.':'');
+      }
+    }
     relabelRecurring_();
-    return {ok:true,message:'Recurring entry updated.'};
+    try{CacheService.getScriptCache().remove('AFV_MAINT');}catch(_){}
+    return {ok:true,message:'Recurring entry updated.'+note};
+  });
+}
+/** Deletes a recurring template with all its UNPAID entries. Refused when any payment was made against it or an advance was deducted
+ *  (stop it instead, so the history stays intact). Use this for an entry created by mistake. */
+function deleteRecurring_(p){
+  return withLock_(25000,()=>{
+    const s=recurringSheet_(),n=s.getLastRow(),id=String(p.id||''),ids=n>1?s.getRange(2,1,n-1,1).getDisplayValues().flat():[],i=ids.indexOf(id);
+    if(i<0)throw new Error('Recurring expense not found.');
+    const L=paymentSheet_(),ln=L.getLastRow(),rows=ln>1?L.getRange(2,1,ln-1,10).getValues():[],mine=[];
+    rows.forEach((r,k)=>{if(String(r[8]||'').indexOf('REC-'+id+'-')!==0)return;
+      if((Number(r[5])||0)>0.004)throw new Error('A payment is already recorded against this entry, so it cannot be deleted. Use STOP instead.');
+      if(String(r[3]).indexOf('advance deduction')>=0&&String(r[3]).indexOf('SKIPPED')<0)throw new Error('An advance was deducted through this entry, so it cannot be deleted. Use STOP instead.');
+      mine.push(k+2);});
+    mine.reverse().forEach(rw=>L.deleteRow(rw));
+    const H=recurringHistorySheet_(),hn=H.getLastRow();
+    if(hn>1)H.getRange(2,1,hn-1,1).getDisplayValues().flat().map((v,k)=>v===id?k+2:0).filter(Boolean).reverse().forEach(rw=>H.deleteRow(rw));
+    HIST_ROWS_=null;
+    s.deleteRow(i+2);
+    try{CacheService.getScriptCache().remove('AFV_MAINT');}catch(_){}
+    return {ok:true,removed:mine.length,message:'Recurring entry deleted'+(mine.length?' with '+mine.length+' unpaid pending entr'+(mine.length===1?'y':'ies')+'.':'.')};
   });
 }
 function recurringDueRow_(L,id){

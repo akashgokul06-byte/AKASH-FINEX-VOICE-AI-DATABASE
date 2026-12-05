@@ -1013,7 +1013,7 @@ function verifyPayments_(){
  *  (e.g. "Milk bill · November 2026", "Oct Nov EB bill"). month 0 = whole year. */
 function paidDues_(y,m){
   if(!(y>=2000&&y<=2100)||!(m>=0&&m<=12))throw new Error('Choose a valid month and year.');
-  const tx=allTxns_().filter(x=>x.paymentDate&&Number(x.paymentDate.slice(0,4))===y&&(m===0||Number(x.paymentDate.slice(5,7))===m));
+  const all=allTxns_(),tx=all.filter(x=>x.paymentDate&&Number(x.paymentDate.slice(0,4))===y&&(m===0||Number(x.paymentDate.slice(5,7))===m));
   const sheets={},look=(type,year,id)=>{
     const kind=type==='GROCERY'?'grocery':'other',k=kind+year;
     if(!sheets[k]){const sh=ss_().getSheetByName((kind==='grocery'?'EXPENSES_':'OTHER_EXPENSES_')+year);
@@ -1029,6 +1029,15 @@ function paidDues_(y,m){
     if(r&&type==='GROCERY'){entries.push(Object.assign(base,{category:String(r[1]),subcategory:String(r[8]||''),subsubcategory:String(r[9]||''),subsubsubcategory:String(r[11]||''),details:[String(r[2]||''),String(r[4]||'')].filter(Boolean).join(' · ')||x.description}));return;}
     if(r&&type==='OTHER'){entries.push(Object.assign(base,{category:String(r[1]),subcategory:String(r[2]||''),subsubcategory:String(r[7]||''),subsubsubcategory:String(r[11]||''),details:String(r[3]||'')||x.description}));return;}
     const sp=String(x.sub||'').split(' / ');entries.push(Object.assign(base,{category:x.head||type,subcategory:sp[0]||'',subsubcategory:sp.slice(1).join(' / '),subsubsubcategory:'',details:x.description}));
+  });
+  // safety net: a due marked paid whose payment rows are missing or short (older versions) still counts, on its last paid date
+  const sums={};all.forEach(x=>{sums[x.dueId]=r2_((sums[x.dueId]||0)+x.amount);});
+  const L=paymentSheet_(),ln=L.getLastRow();
+  if(ln>1)L.getRange(2,1,ln-1,12).getValues().forEach(r=>{
+    const paid=Number(r[5])||0,gap=r2_(paid-(sums[String(r[0])]||0)),pd=r[7] instanceof Date?r[7]:(r[2] instanceof Date?r[2]:null);
+    if(gap<=0.004||!pd||pd.getFullYear()!==y||(m!==0&&pd.getMonth()+1!==m))return;
+    const type=String(r[1]).toUpperCase(),sp=String(r[11]||'').split(' / ');
+    entries.push({date:iso_(pd),amount:gap,mode:'',type:type,dueId:String(r[0]),category:type==='MILK'?'MILK':String(r[10]||type),subcategory:type==='MILK'?'':(sp[0]||''),subsubcategory:sp.slice(1).join(' / '),subsubsubcategory:'',details:String(r[3]||'')});
   });
   return {ok:true,year:y,month:m,entries:entries,total:r2_(entries.reduce((t,x)=>t+x.amount,0))};
 }

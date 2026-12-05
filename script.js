@@ -875,6 +875,9 @@ const AFV_CLEAN=[
 const AFV_SHOPS=['Balaji','Raja Mama','Satish','Venkatesan','Market'],AFV_PEOPLE=['Akash','Gokul'];
 function afvCanon(r){
  if(r.type==='milk'){r.rawCategory=r.category;r.shop='';r.forWhom='';return r}
+ /* v102: Other expenses and salary / set-top-box payments keep EXACTLY the Head > Sub-head > Sub-subhead they were entered under (no keyword re-mapping) */
+ if(r.type==='other'){const p=[r.category,r.subcategory,r.subsubcategory,r.details].map(x=>String(x||'').toLowerCase().trim()),h=p.concat([String(r.subsubsubcategory||'').toLowerCase()]).join(' | '),f=(arr,t)=>(arr.find(n=>new RegExp('\\b'+n.toLowerCase()+'\\b').test(t))||'');
+  r.rawCategory=[r.category,r.subcategory].filter(Boolean).join(' › ');r.shop=f(AFV_SHOPS,h);r.forWhom=f(AFV_PEOPLE,[p[2],p[3]].join(' | '));return r}
  const parts=[r.category,r.subcategory,r.subsubcategory,r.details].map(x=>String(x||'').toLowerCase().trim());
  const hay=parts.concat([String(r.subsubsubcategory||'').toLowerCase()]).join(' | '),raw=[r.category,r.subcategory,r.subsubcategory].filter(Boolean).join(' › ');
  let head='',sub='';
